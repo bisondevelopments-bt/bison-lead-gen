@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lot Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* The Job Tracker's sibling: same plain jobsite tool, same palette (grey-green ground, ink #1D2733, yellow #F5B700), Barlow.
+   Dark side rail of views, ranked table with profit bars, deal drawer from the right. */
+:root{--bg:#E7EAE8;--panel:#FFFFFF;--panel2:#F4F6F5;--ink:#1D2733;--muted:#5C6975;--line:#D2D8D5;
+  --yellow:#F5B700;--yellow-soft:#FFF3C4;--green:#2E7D4F;--green-soft:#DDF0E3;--red:#B83227;--red-soft:#F8DEDA;--blue:#2F5F8A;--blue-soft:#DCE8F3;
+  --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--head:"Barlow Semi Condensed","Barlow",system-ui,Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141A20;--panel:#1D252D;--panel2:#232C35;--ink:#E5E9ED;--muted:#9AA6B1;--line:#303C47;--yellow-soft:#3D3310;--green:#5DBB84;--green-soft:#1C3527;--red:#E0685C;--red-soft:#3D1F1C;--blue:#79A8D4;--blue-soft:#1C2D3D;color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.15}
+.app{display:grid;grid-template-columns:260px minmax(0,1fr);height:100%}
+aside{background:#1D2733;color:#E9EDF0;display:flex;flex-direction:column;overflow:auto}
+@media (prefers-color-scheme:dark){aside{background:#0E1317}}
+.brand{padding:20px 18px 14px;display:flex;align-items:center;gap:10px}
+.mark{width:30px;height:30px;background:var(--yellow);border-radius:4px;display:grid;place-items:center;color:#1D2733;font:700 18px var(--head)}
+.brand h1{font-size:22px;color:#fff}
+.nav{padding:4px 10px}
+.nav button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;background:none;border:0;color:#D5DCE2;padding:10px;border-radius:6px;font-weight:500;min-height:44px}
+.nav button:hover{background:rgba(255,255,255,.07)}
+.nav button.on{background:rgba(245,183,0,.16);color:#fff;box-shadow:inset 3px 0 0 var(--yellow)}
+.nav .count{margin-left:auto;font-size:13px;color:#9FB0BE}
+.sub{padding:14px 20px 4px;font-size:13px;color:#8FA0AE;font-weight:600}
+.side-foot{margin-top:auto;padding:12px 10px 16px;display:grid;gap:8px;border-top:1px solid rgba(255,255,255,.1)}
+.side-foot p{margin:0;font-size:13px;color:#9FB0BE;padding:0 6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 14px;font-weight:600;min-height:44px;text-decoration:none;font-size:15px}
+.btn:hover{background:var(--panel2)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.primary{background:var(--yellow);border-color:var(--yellow);color:#1D2733}
+.btn.ghost-dark{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#E9EDF0}
+.btn.ghost-dark:hover{background:rgba(255,255,255,.12)}
+.linkish{background:none;border:0;color:#9FB0BE;font-size:13px;text-decoration:underline;padding:4px 6px;text-align:left;min-height:32px}
+main{overflow:auto}
+.top{padding:22px 28px 0}
+.top h2{font-size:30px;text-wrap:balance}
+.meta{color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 18px}
+.meta b{color:var(--ink);font-weight:600}
+.alert{margin-top:12px;background:var(--red-soft);color:var(--red);border-radius:8px;padding:10px 14px;font-size:14px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile span{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.tile b{display:block;font:700 30px/1.15 var(--head);margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{color:var(--muted);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.key{background:var(--yellow-soft);border-color:var(--yellow)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-bottom:12px;border-bottom:2px solid var(--line)}
+.ctl input,.ctl select{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px}
+.ctl input{flex:1 1 240px}
+.body{padding:14px 28px 60px}
+.count{color:var(--muted);font-size:14px;margin-bottom:8px}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:600;background:var(--panel2);white-space:nowrap}
+th.n,td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.on{background:var(--panel2)}
+tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
+tbody tr.fav td:first-child{box-shadow:inset 4px 0 0 var(--green)}
+tbody tr.passing td{color:var(--muted)}tbody tr.passing .bar i{background:var(--muted)}
+.addr{font-weight:600}.addr small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.pill.hot{background:var(--green-soft);color:var(--green)}.pill.slow{background:var(--red-soft);color:var(--red)}
+.pill.thin{background:var(--yellow-soft);color:var(--ink)}.pill.fav{background:var(--yellow);color:#1D2733}.pill.q{background:var(--blue-soft);color:var(--blue)}
+.pill.warn{background:var(--red-soft);color:var(--red)}.pill.pass{background:var(--line);color:var(--ink)}
+.profit{display:grid;gap:4px;min-width:130px}
+.profit b{font-variant-numeric:tabular-nums;text-align:right}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:4px}
+.dim{color:var(--muted)}
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgba(0,0,0,.15);z-index:20;transform:translateX(100%);display:flex;flex-direction:column}
+.drawer.open{transform:none}
+@media(prefers-reduced-motion:no-preference){.drawer,aside{transition:transform .2s ease}}
+.drawer-h{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.drawer-h .x{margin-left:auto;background:none;border:0;font-size:28px;line-height:1;color:var(--muted);min-width:44px;min-height:44px}
+.drawer-b{padding:16px 18px 40px;overflow:auto;display:grid;gap:16px;grid-auto-rows:max-content;align-content:start;flex:1}
+.drawer-b h3{font-size:24px}
+.marks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.marks button{min-height:52px;border:1px solid var(--line);background:var(--panel);border-radius:8px;font-weight:700;display:grid;place-items:center;line-height:1.1;padding:6px}
+.marks button small{font-weight:500;font-size:12px;color:var(--muted)}
+.marks button:hover{background:var(--panel2)}
+.marks button[aria-pressed=true]{border-width:2px}
+.marks button.y[aria-pressed=true]{background:var(--yellow-soft);border-color:var(--yellow)}
+.marks button.x[aria-pressed=true]{background:var(--line);border-color:var(--ink)}
+.marks button.q[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue)}
+.marknote{font-size:13px;color:var(--muted);margin-top:6px}
+.big{font:700 34px/1 var(--head);font-variant-numeric:tabular-nums}
+.big small{font:600 15px var(--font);color:var(--muted);margin-left:6px}
+.stack{display:flex;height:26px;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.stack i{display:block;height:100%}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend span{white-space:nowrap}.legend i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.kv div{padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.kv div:nth-child(even){text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kv div:nth-last-child(-n+2){border-bottom:0}
+.sec{font:700 17px var(--head)}
+.cav{margin:0;padding-left:18px;font-size:14px}.cav li{margin:4px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.hand{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:14px}
+.hand ol{margin:8px 0 0;padding-left:20px;font-size:14px}
+.note{font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1D2733;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;font-weight:600;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
+.toast[hidden]{display:none}
+.menu{display:none}
+.scrim{display:none}
+#login{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#1D2733;padding:16px}
+#login[hidden]{display:none}
+#login form{background:#fff;color:#1D2733;border-radius:12px;padding:28px 24px;width:min(380px,100%);display:grid;gap:14px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#login .b{display:flex;align-items:center;gap:10px;font:700 24px var(--head)}
+#login label{display:grid;gap:5px;font-size:14px;font-weight:600;color:#5C6975}
+#login input{color:#1D2733;background:#fff;border:1px solid #D2D8D5;border-radius:6px;padding:10px 12px;min-height:44px}
+#login button{font-weight:700;border:0;border-radius:6px;padding:11px;background:#F5B700;color:#1D2733;min-height:44px}
+#login button:disabled{opacity:.6}
+#login p{margin:0;font-size:14px;min-height:20px;color:#B83227}
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr);height:auto}
+  main{overflow:visible}
+  aside{position:fixed;inset:0 20% 0 0;z-index:30;transform:translateX(-100%)}
+  aside.open{transform:none;box-shadow:10px 0 30px rgba(0,0,0,.3)}
+  .scrim.on{display:block;position:fixed;inset:0;background:rgba(20,26,32,.4);z-index:25}
+  .menu{display:inline-flex;margin:14px 16px 0}
+  .top,.body{padding-left:16px;padding-right:16px}
+  .top h2{font-size:25px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <form autocomplete="on">
+    <div class="b"><span class="mark">B</span>Lot Pipeline</div>
+    <label>Email<input id="lg-email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="lg-pass" type="password" autocomplete="current-password" required></label>
+    <button id="lg-go">Sign in</button><p id="lg-msg" role="alert"></p>
+  </form>
+</div>
+<div class="app">
+  <aside id="side">
+    <div class="brand"><div class="mark">B</div><h1>Lot Pipeline</h1></div>
+    <div class="nav" id="views"></div>
+    <div class="sub">Counties</div>
+    <div class="nav" id="counties"></div>
+    <div class="side-foot">
+      <button class="btn ghost-dark" id="syncBtn">Sync with the sheet now</button>
+      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a>
+      <p>Marks you make here go to column A of the sheet, so Ethos sees them on his morning run.</p>
+      <button class="linkish" id="signout">Sign out</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main>
+    <button class="btn menu" id="menu" aria-label="Open views">☰ Views</button>
+    <div class="top">
+      <h2 id="title">Lot pipeline</h2>
+      <div class="meta" id="meta">Loading lots…</div>
+      <div id="alert"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="ctl">
+        <input type="search" id="q" placeholder="Search address, city, subdivision, MLS #" aria-label="Search lots">
+        <select id="sort" aria-label="Sort">
+          <option value="pr">Sort: profit</option><option value="adj">Sort: demand-adjusted</option>
+          <option value="mg">Sort: margin</option><option value="p">Sort: lowest price</option><option value="fs">Sort: newest</option>
+        </select>
+      </div>
+    </div>
+    <div class="body">
+      <div class="count" id="count"></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Lot</th><th>County</th><th class="n">Acres</th><th class="n">Price</th><th>Demand</th><th class="n">Profit</th><th class="n">Margin</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="note" id="foot" style="margin-top:16px"></p>
+    </div>
+  </main>
+</div>
+<div class="drawer" id="drawer" aria-hidden="true"><div class="drawer-h"><b>Lot details</b><button class="x" id="close" aria-label="Close">×</button></div><div class="drawer-b" id="det"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+{
+const CFG = window.LG_CONFIG || {};
+const sb = window.supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: true, autoRefreshToken: true } });
+const $ = s => document.querySelector(s);
+const money = v => v == null ? '—' : (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
+const pct = v => v == null ? '—' : (Math.round(v * 1000) / 10) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safe = u => /^https?:\/\//i.test(u || '') ? u : null;
+let LOTS = [], META = {}, view = 'all', county = '', sel = null, live = null;
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), 3200); }
+
+/* ---------- sign-in ---------- */
+const okUser = s => !!(s && s.user && s.user.app_metadata && s.user.app_metadata.lg === true);
+function showLogin(msg) {
+  const el = $('#login'); el.hidden = false;
+  if (!$('#lg-email').value) $('#lg-email').value = CFG.email || '';
+  $('#lg-msg').textContent = msg || '';
+  setTimeout(() => ($('#lg-email').value ? $('#lg-pass') : $('#lg-email')).focus(), 50);
+}
+$('#login form').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('#lg-go'), m = $('#lg-msg');
+  btn.disabled = true; btn.textContent = 'Signing in…'; m.textContent = '';
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('#lg-email').value.trim(), password: $('#lg-pass').value });
+  btn.disabled = false; btn.textContent = 'Sign in';
+  if (error) { m.textContent = "That email or password didn't work."; return; }
+  if (!okUser(data.session)) { m.textContent = "This login isn't set up for Lead Gen."; await sb.auth.signOut(); return; }
+  $('#login').hidden = true; $('#lg-pass').value = ''; load();
+};
+$('#signout').onclick = async () => { await sb.auth.signOut(); if (live) sb.removeChannel(live); LOTS = []; showLogin(); };
+
+/* ---------- data ---------- */
+const toLot = r => ({ ...r.data, id: r.id, m: r.mark || '', pending: r.mark_pending });
+async function load() {
+  const [lots, meta] = await Promise.all([
+    sb.from('lg_lots').select('id,data,mark,mark_pending').eq('on_sheet', true).limit(5000),
+    sb.from('lg_meta').select('data').eq('id', 'meta').maybeSingle(),
+  ]);
+  if (lots.error) { $('#meta').textContent = "The lots couldn't be loaded. Reload the page to try again."; return; }
+  LOTS = lots.data.map(toLot); META = meta.data?.data || {};
+  renderTop(); renderNav(); renderRows();
+  if (!live) live = sb.channel('lg-lots').on('postgres_changes', { event: '*', schema: 'public', table: 'lg_lots' }, onChange).subscribe();
+}
+let queue = [], qT;
+function onChange(p) {
+  // A mark or two: update those rows in place. A sync (hundreds of rows at once): reload once it settles.
+  queue.push(p); clearTimeout(qT);
+  qT = setTimeout(() => {
+    const batch = queue; queue = [];
+    if (batch.length > 5 || batch.some(c => c.eventType !== 'UPDATE')) return load();
+    for (const c of batch) {
+      const r = c.new, i = LOTS.findIndex(l => l.id === r.id);
+      if (i < 0 || !r.on_sheet) return load();
+      const was = LOTS[i]; LOTS[i] = toLot(r);
+      if (sel === was) sel = LOTS[i];
+    }
+    if (sel && $('#drawer').classList.contains('open')) openLot(sel, true);
+    renderTop(); renderNav(); renderRows();
+  }, 400);
+}
+/* ---------- marks ---------- */
+const MARKS = { y: 'Favorite', x: 'Pass', q: 'RealTracs lookup' };
+async function setMark(l, m) {
+  const id = l.id, cur = () => LOTS.find(x => x.id === id) || l;
+  const redraw = () => { const c = cur(); if (sel && sel.id === id) openLot(c, true); renderTop(); renderNav(); renderRows(); };
+  if (l.m === m) m = ''; // tapping the same mark again clears it
+  const before = l.m; l.m = m; l.pending = true; redraw();
+  const { error } = await sb.rpc('lg_set_mark', { p_id: id, p_mark: m });
+  if (error) { Object.assign(cur(), { m: before, pending: false }); redraw(); toast("That mark didn't save. Try again."); return; }
+  toast(m ? `Marked ${MARKS[m].toLowerCase()}. Writing it to the sheet…` : 'Mark cleared. Updating the sheet…');
+  const { data, error: e2 } = await sb.functions.invoke('lg-sync', { body: { mode: 'marks' } });
+  if (e2 || !data?.ok) { toast("Saved here. It'll reach the sheet on the next sync."); return; }
+  cur().pending = false; redraw();
+  toast(data.gone ? 'Saved here. That lot has already left the Lots tab.' : 'Saved and written to the sheet.');
+}
+$('#syncBtn').onclick = async () => {
+  const b = $('#syncBtn'); b.disabled = true; b.textContent = 'Syncing…';
+  const { data, error } = await sb.functions.invoke('lg-sync', { body: { mode: 'full' } });
+  b.disabled = false; b.textContent = 'Sync with the sheet now';
+  if (error || !data?.ok) { toast("The sync didn't finish. " + (data?.error || 'Try again in a minute.')); await load(); return; }
+  toast(`Synced ${data.lots} lots from the sheet.`); await load();
+};
+
+/* ---------- views ---------- */
+const flagged = l => /verify|check|restrict|hoa/i.test(l.mhs || '') || l.hoa === 'Yes' || /low confidence|thin/i.test(l.cm || '');
+const VIEWS = [['all', 'All lots', () => true], ['fav', 'Favorites', l => l.m === 'y'], ['hot', 'Hot areas', l => /^hot/i.test(l.dem || '')],
+  ['comps', 'Has comps', l => l.pr != null], ['clean', 'No restriction flags', l => !flagged(l)], ['nocomps', 'No comps yet', l => l.pr == null],
+  ['q', 'RealTracs lookups', l => l.m === 'q'], ['x', 'Marked to pass', l => l.m === 'x']];
+const demPill = d => { if (!d) return ''; const c = /^hot/i.test(d) ? 'hot' : /slow/i.test(d) ? 'slow' : /thin|no comps/i.test(d) ? 'thin' : ''; return `<span class="pill ${c}">${esc(d)}</span>`; };
+function list() {
+  const q = $('#q').value.trim().toLowerCase(), f = VIEWS.find(v => v[0] === view)[2], s = $('#sort').value;
+  const key = { pr: l => l.pr ?? -1e9, adj: l => l.adj ?? -1e9, mg: l => l.mg ?? -1e9, p: l => -(l.p ?? 1e9), fs: l => Date.parse(l.fs || 0) || 0 }[s];
+  return LOTS.filter(l => f(l) && (!county || l.c === county) && (!q || [l.a, l.sub, l.mls, l.c, l.off].join(' ').toLowerCase().includes(q))).sort((a, b) => key(b) - key(a));
+}
+function renderNav() {
+  $('#views').innerHTML = VIEWS.map(([k, n, f]) => `<button data-v="${k}" class="${view === k && !county ? 'on' : ''}">${n}<span class="count">${LOTS.filter(f).length}</span></button>`).join('');
+  const cs = [...new Set(LOTS.map(l => l.c).filter(Boolean))].sort();
+  $('#counties').innerHTML = cs.map(c => `<button data-c="${esc(c)}" class="${county === c ? 'on' : ''}">${esc(c)}<span class="count">${LOTS.filter(l => l.c === c).length}</span></button>`).join('');
+}
+function renderRows() {
+  const r = list(), max = Math.max(1, ...LOTS.map(l => l.pr || 0));
+  const label = county ? county + ' County' : VIEWS.find(v => v[0] === view)[1];
+  $('#count').textContent = `${label}: ${r.length} lot${r.length === 1 ? '' : 's'}`;
+  $('#rows').innerHTML = r.length ? r.map(l => `<tr data-id="${esc(l.id)}" class="${sel === l ? 'on ' : ''}${l.m === 'y' ? 'fav ' : ''}${l.m === 'x' ? 'passing' : ''}">
+    <td><div class="addr">${esc(l.a)}<small>${l.m === 'y' ? '<span class="pill fav">Favorite</span> ' : ''}${l.m === 'x' ? '<span class="pill pass">Passing</span> ' : ''}${l.m === 'q' ? '<span class="pill q">RealTracs lookup</span> ' : ''}${flagged(l) ? '<span class="pill warn">Check restrictions</span> ' : ''}${l.fs ? 'Seen ' + esc(String(l.fs).slice(5)) : ''}</small></div></td>
+    <td>${esc(l.c || '—')}</td><td class="n">${l.ac ?? '—'}</td><td class="n">${money(l.p)}</td><td>${demPill(l.dem)}</td>
+    <td class="n">${l.pr != null ? `<div class="profit"><b>${money(l.pr)}</b><div class="bar"><i style="width:${Math.max(2, Math.max(0, l.pr) / max * 100)}%"></i></div></div>` : '<span class="dim">No comps</span>'}</td>
+    <td class="n">${pct(l.mg)}</td></tr>`).join('')
+    : `<tr><td colspan="7"><div class="empty">${LOTS.length ? 'No lots match.' : 'No lots yet. Use “Sync with the sheet now” to bring them in.'}</div></td></tr>`;
+}
+function openLot(l, keepFocus) {
+  sel = l; renderRows();
+  const parts = [['Land', l.p, '#8C98A3'], ['Home', l.mh, '#1D2733'], ['Setup', l.setup, '#5C6975'], ['Infrastructure', l.inf, '#A9B4BD'], ['Interest', l.int_, '#C9D1D6'], ['Selling', l.dispo, '#E1E6E3'], ['Profit', l.pr, '#2E7D4F']].filter(p => p[1] > 0);
+  const tot = l.sale || 1, u = safe(l.u), rt = safe(l.rt);
+  const cav = [l.mhs && `Manufactured homes: ${l.mhs}`, l.hoa && `HOA: ${l.hoa}`, l.cm && `Comps: ${l.cm}`, l.perc && `Perc/septic: ${l.perc}`, l.flood && `Flood: ${l.flood} (check FEMA maps)`, l.notes, l.note && `Note: ${l.note}`].filter(Boolean);
+  const mb = (k, sub) => `<button class="${k}" data-mark="${k}" aria-pressed="${l.m === k}">${MARKS[k]}<small>${sub}</small></button>`;
+  $('#det').innerHTML = `<div><h3>${esc(l.a)}</h3><div class="meta">${esc(l.c || '')} County · ${l.ac ?? '—'} acres${l.sub ? ' · ' + esc(l.sub) : ''}${l.mls ? ' · MLS ' + esc(l.mls) : ''}</div></div>
+   <div><div class="marks">${mb('y', 'y · keep')}${mb('x', 'x · pass')}${mb('q', 'q · dig deeper')}</div>
+   <div class="marknote">${l.pending ? 'Saving to the sheet…' : l.m === 'x' ? 'Ethos moves it to the Passed tab on his next morning run.' : l.m === 'q' ? 'Sandi pastes the RealTracs link into the sheet.' : 'Tap a mark again to clear it.'}</div></div>
+   ${l.pr != null ? `<div><div class="big">${money(l.pr)}<small>profit · ${pct(l.mg)} margin</small></div><div class="meta" style="margin-top:6px">Demand-adjusted ${money(l.adj)} · ${demPill(l.dem)}</div></div>
+   <div><div class="stack" role="img" aria-label="Sale price split into costs and profit">${parts.map(p => `<i style="width:${p[1] / tot * 100}%;background:${p[2]}"></i>`).join('')}</div>
+   <div class="legend" style="margin-top:8px">${parts.map(p => `<span><i style="background:${p[2]}"></i>${p[0]} ${money(p[1])}</span>`).join('')}</div></div>`
+   : `<div class="hand"><b>No comps yet.</b> There are no usable sold comps for this area, so profit can't be estimated.</div>`}
+   <div class="kv"><div>Estimated sale price (${esc(l.tab || 'area median')})</div><div>${money(l.sale)}</div><div>Home cost (area median ${l.sq ? Math.round(l.sq).toLocaleString() : '—'} sq ft)</div><div>${money(l.mh)}</div>
+     <div>Total cost before selling</div><div>${money(l.cost)}</div><div>Sold comps used</div><div>${l.nc ?? '—'}</div><div>Price per acre</div><div>${money(l.p && l.ac ? l.p / l.ac : null)}</div><div>Days on market</div><div>${l.dom ?? '—'}</div></div>
+   <div class="sec">Lender cushion</div>
+   <div class="kv"><div>Bank TN / Citizens</div><div>${money(l.bank)}</div><div>ABL</div><div>${money(l.abl)}</div><div>LOC</div><div>${money(l.loc)}</div><div>75% check / 65% check</div><div>${money(l.c75)} / ${money(l.c65)}</div></div>
+   ${cav.length ? `<div class="sec">Check before offering</div><ul class="cav">${cav.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+   <div class="acts">${u ? `<a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener">Open listing</a>` : ''}${rt ? `<a class="btn" href="${esc(rt)}" target="_blank" rel="noopener">RealTracs</a>` : ''}</div>
+   ${l.off ? `<div class="note">Listed by ${esc(l.off)}</div>` : ''}
+   <div class="hand"><b>When this goes under contract</b><ol><li>Save these numbers as the starting budget</li><li>Stage the Benchmark compliance packet (72 hours)</li><li>Draft emails to title (Advance Title unless changed) and the lender</li><li>Add it to the Deal Tracker and the PM pipeline</li></ol><div class="note" style="margin-top:8px">The Under contract button comes in a later phase. For now, run the under-contract handoff skill.</div></div>`;
+  $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false'); if (!keepFocus) $('#close').focus();
+}
+function closeLot() { sel = null; $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); renderRows(); }
+function renderTop() {
+  const wp = LOTS.filter(l => l.pr != null), best = wp.reduce((a, b) => !a || b.pr > a.pr ? b : a, null), o50 = wp.filter(l => l.pr >= 50000).length;
+  $('#title').textContent = `${LOTS.length} lots on the list, ${o50} over $50k profit`;
+  $('#meta').innerHTML = META.snap ? `<span>Synced <b>${esc(META.snap)}</b></span><span><b>${META.passed ?? '—'}</b> passed</span><span><b>${META.dropped ?? '—'}</b> dropped</span>` : '<span>Not synced with the sheet yet.</span>';
+  const errNew = META.error && (!META.synced_at || (META.error_at || '') > META.synced_at);
+  $('#alert').innerHTML = errNew ? `<div class="alert">The last sync didn't finish: ${esc(META.error)}</div>` : '';
+  $('#tiles').innerHTML = `<div class="tile key"><span>Top profit</span><b>${money(best?.pr)}</b><small>${esc(best?.a?.split(',')[0] || '')}</small></div>
+   <div class="tile"><span>Favorites</span><b>${LOTS.filter(l => l.m === 'y').length}</b><small>Marked y</small></div>
+   <div class="tile"><span>Hot areas</span><b>${LOTS.filter(l => /^hot/i.test(l.dem || '')).length}</b><small>Few listings, recent sales</small></div>
+   <div class="tile"><span>No comps yet</span><b>${LOTS.filter(l => l.pr == null).length}</b><small>Need sold comps first</small></div>`;
+  const sheet = safe(META.sheet || CFG.sheet); if (sheet) $('#sheetLink').href = sheet;
+  $('#foot').textContent = `Numbers are estimates from area comps, not appraisals.${META.small != null ? ` Also on the sheet: ${META.small} lots under ¼ acre and ${META.dekalb} paused DeKalb lots.` : ''}`;
+}
+
+/* ---------- wiring ---------- */
+const side = $('#side'), scrim = $('#scrim');
+const closeSide = () => { side.classList.remove('open'); scrim.classList.remove('on'); };
+$('#menu').onclick = () => { side.classList.add('open'); scrim.classList.add('on'); }; scrim.onclick = closeSide;
+side.addEventListener('click', e => { const b = e.target.closest('button[data-v],button[data-c]'); if (!b) return;
+  if (b.dataset.v) { view = b.dataset.v; county = ''; } else { county = county === b.dataset.c ? '' : b.dataset.c; view = 'all'; } renderNav(); renderRows(); closeSide(); });
+$('#rows').addEventListener('click', e => { const r = e.target.closest('tr[data-id]'); if (r) openLot(LOTS.find(l => l.id === r.dataset.id)); });
+$('#det').addEventListener('click', e => { const b = e.target.closest('button[data-mark]'); if (b && sel) setMark(sel, b.dataset.mark); });
+$('#close').onclick = closeLot;
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') return closeLot();
+  // y / x / q mark the open lot, like column A of the sheet.
+  if (sel && $('#drawer').classList.contains('open') && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && MARKS[e.key]) setMark(sel, e.key);
+});
+['#q', '#sort'].forEach(s => $(s).addEventListener('input', renderRows));
+
+sb.auth.getSession().then(({ data }) => okUser(data.session) ? load() : showLogin());
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && $('#login').hidden) showLogin('You were signed out. Sign in again.'); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+name: Deploy Lead Gen
+
+# Runs on every push to main, or by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  # 1. Database tables, the sheet sync function, its daily schedule and the Lead Gen login, in Supabase.
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_YES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.3.0
+      - name: Work out the project
+        run: |
+          ref=$(echo "$SUPABASE_URL" | sed -E 's#https://([a-z0-9]+)\.supabase\.co.*#\1#')
+          test -n "$ref" || { echo "Set the SUPABASE_URL variable"; exit 1; }
+          echo "REF=$ref" >> "$GITHUB_ENV"
+          cat > /tmp/sql.sh <<'EOF'
+          # Runs one SQL file against the project through the Supabase API.
+          jq -n --rawfile q "$1" '{query:$q}' > /tmp/q.json
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST \
+            "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data-binary @/tmp/q.json)
+          rm -f /tmp/q.json
+          test "$code" -lt 300 || { cat /tmp/out.json; echo; exit 1; }
+          EOF
+          chmod +x /tmp/sql.sh
+      - name: Set up the lg_ tables
+        run: /tmp/sql.sh supabase/sql/lead_gen.sql
+      - name: Store server secrets
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LOT_SHEET_ID: ${{ vars.LOT_SHEET_ID }}
+        run: |
+          # A fresh key for the daily schedule on every deploy; it lives only in Supabase.
+          cron=$(openssl rand -hex 32)
+          echo "::add-mask::$cron"
+          echo "CRON_SECRET=$cron" >> "$GITHUB_ENV"
+          : > /tmp/secrets.env
+          printf 'LG_CRON_SECRET=%s\n' "$cron" >> /tmp/secrets.env
+          [ -n "$LOT_SHEET_ID" ] && printf 'LOT_SHEET_ID=%s\n' "$LOT_SHEET_ID" >> /tmp/secrets.env
+          # Stored base64-encoded so the key's quotes and line breaks survive the env file.
+          [ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ] && printf 'GOOGLE_SERVICE_ACCOUNT_JSON=%s\n' "$(echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -c . | base64 -w0)" >> /tmp/secrets.env
+          supabase secrets set --remote="$REF" --env-file /tmp/secrets.env --yes
+          rm -f /tmp/secrets.env
+      - name: Deploy the sheet sync function
+        # It checks sign-ins itself (Lead Gen logins only) so the daily schedule can call it too.
+        run: supabase functions deploy lg-sync --remote="$REF" --use-api --no-verify-jwt --yes
+      - name: Schedule the daily sync (8:15 AM CT)
+        run: |
+          sed -e "s#__FN_URL__#$SUPABASE_URL/functions/v1/lg-sync#" -e "s#__CRON_SECRET__#$CRON_SECRET#" \
+            supabase/sql/lead_gen_schedule.sql > /tmp/schedule.sql
+          /tmp/sql.sh /tmp/schedule.sql
+          rm -f /tmp/schedule.sql
+      - name: Create or update the Lead Gen login
+        env:
+          LG_EMAIL: ${{ vars.LG_EMAIL }}
+          LG_PASSWORD: ${{ secrets.LG_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$LG_EMAIL" ]; then echo "No LG_EMAIL variable yet, skipping"; exit 0; fi
+          key=$(curl -sS "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                | jq -r '[.[] | select(.name=="service_role" or .type=="secret")][0].api_key')
+          test -n "$key" && test "$key" != "null"
+          echo "::add-mask::$key"
+          api="$SUPABASE_URL/auth/v1/admin/users"
+          user=$(curl -sS "$api?per_page=1000" -H "apikey: $key" -H "Authorization: Bearer $key" \
+                 | jq -c --arg e "$(echo "$LG_EMAIL" | tr 'A-Z' 'a-z')" '[.users[] | select(.email==$e)][0] // empty')
+          if [ -z "$user" ]; then
+            test -n "$LG_PASSWORD" || { echo "Add the LG_PASSWORD secret to create the Lead Gen login"; exit 1; }
+            jq -n --arg e "$LG_EMAIL" --arg p "$LG_PASSWORD" '{email:$e,password:$p,email_confirm:true,app_metadata:{lg:true}}' \
+              | curl -sS -f -o /dev/null -X POST "$api" -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" --data-binary @-
+            echo "Lead Gen login created."
+          else
+            # Never put lot numbers behind the team login that PMs and field supervisors use.
+            if [ "$(echo "$user" | jq -r '.app_metadata.jt // false')" = "true" ]; then
+              echo "LG_EMAIL is a Job Tracker login. Use a separate email for Lead Gen."; exit 1
+            fi
+            id=$(echo "$user" | jq -r .id)
+            body=$(jq -n --arg p "$LG_PASSWORD" 'if $p=="" then {app_metadata:{lg:true}} else {password:$p,app_metadata:{lg:true}} end')
+            echo "$body" | curl -sS -f -o /dev/null -X PUT "$api/$id" -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" --data-binary @-
+            echo "Lead Gen login updated."
+          fi
+      - name: First sync from the sheet
+        # Doesn't fail the deploy: until the Google service account is set up there's nothing to sync.
+        run: |
+          out=$(curl -sS -X POST "$SUPABASE_URL/functions/v1/lg-sync" -H "Content-Type: application/json" \
+                -H "x-lg-cron: $CRON_SECRET" -d '{"mode":"full"}' || true)
+          echo "$out"
+
+  # 2. The website itself, on GitHub Pages.
+  site:
+    needs: backend
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          LG_EMAIL: ${{ vars.LG_EMAIL }}
+          LOT_SHEET_ID: ${{ vars.LOT_SHEET_ID }}
+        run: python3 scripts/build.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

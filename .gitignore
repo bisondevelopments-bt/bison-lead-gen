@@ -1,0 +1,6 @@
+site/
+__pycache__/
+*.zip
+*.pem
+*service-account*.json
+.env
