@@ -191,6 +191,23 @@ td.lot .tags{font-weight:500;margin-left:6px}
   td.m-line .pill{font-size:10px}
 }
 @media (min-width:821px){td.m-line,td.m-pr{display:none}}
+
+/* Each lead is its own thin, rounded box; favorites get a yellow one */
+.body .tablewrap{background:none;border:0;border-radius:0;overflow-x:auto}
+.body table{border-collapse:separate;border-spacing:0 5px;margin-top:-5px}
+.body thead th{background:var(--bg);border:0}
+#rows td{background:var(--panel);border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#rows td:first-child{border-left:1px solid var(--line);border-radius:8px 0 0 8px}
+#rows td:last-child{border-right:1px solid var(--line);border-radius:0 8px 8px 0}
+#rows tr:hover td,#rows tr.on td{background:var(--panel2)}
+#rows tr.fav td{background:var(--yellow-soft);border-color:var(--yellow)}
+@media (min-width:821px){#rows td.m-pr+td.m-line{}#rows td:nth-last-child(3){border-right:1px solid var(--line);border-radius:0 8px 8px 0}}
+@media (max-width:820px){
+  .body table{border-spacing:0}
+  #rows tr{border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--panel)}
+  #rows tr.fav{border-color:var(--yellow);background:var(--yellow-soft)}
+  #rows td,#rows tr.fav td{background:none;border:0!important;border-radius:0}
+}
 </style>
 </head>
 <body>
@@ -418,7 +435,7 @@ function renderRows() {
   } else {
     $('#cols').innerHTML = `<col style="width:78px"><col><col style="width:92px"><col style="width:58px"><col style="width:82px"><col style="width:80px"><col style="width:96px"><col style="width:140px"><col style="width:62px"><col style="width:${hist ? 220 : 72}px">`;
     $('#head').innerHTML = `<tr><th></th><th>Lot</th><th>County</th><th class="n">Acres</th><th class="n">Price</th><th class="n">$/acre</th><th>Demand</th><th class="n">Profit</th><th class="n">Margin</th><th>${hist ? 'Why' : 'Seen'}</th></tr>`;
-    $('#rows').innerHTML = ROWS.length ? ROWS.map(l => `<tr data-id="${esc(l.id)}" class="${sel && sel.id === l.id ? 'on ' : ''}${l.mark === 'x' ? 'passing' : ''}">
+    $('#rows').innerHTML = ROWS.length ? ROWS.map(l => `<tr data-id="${esc(l.id)}" class="${sel && sel.id === l.id ? 'on ' : ''}${l.mark === 'x' ? 'passing' : ''}${l.mark === 'y' ? ' fav' : ''}">
       <td class="mk">${mkBtns(l)}</td>
       <td class="lot" title="${esc(l.address)}">${esc(listAddr(l.address))}<span class="tags">${tags(l)}</span></td>
       <td>${esc(l.county || '—')}</td><td class="n">${l.acres ?? '—'}</td><td class="n">${money(l.price)}</td>
