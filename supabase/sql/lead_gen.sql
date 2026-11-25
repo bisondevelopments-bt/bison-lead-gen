@@ -214,7 +214,7 @@ begin
   if not found then raise exception 'lead not found'; end if;
   if l.status = 'under_contract' then return l.job_id; end if;
   if to_regclass('public.jobs') is null then raise exception 'The hub''s jobs table isn''t set up yet'; end if;
-  -- "0 Burgess Falls Rd, Baxter, TN 38544" -> street, city, state, zip
+  -- "100 Test Rd, Baxter, TN 38544" -> street, city, state, zip
   m := regexp_match(l.address, '^\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([A-Za-z]{2})\s*(\d{5})?');
   insert into public.jobs (stage, name, street, city, state, zip, county, home_type, contract_date, closing_date)
   values ('under_contract', coalesce(m[1], l.address), coalesce(m[1], l.address), m[2], upper(m[3]), m[4],
