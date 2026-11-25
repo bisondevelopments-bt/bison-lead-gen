@@ -128,7 +128,7 @@ td.lot .tags{font-weight:500;margin-left:6px}
 .stack{display:flex;height:20px;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
 .stack i{display:block;height:100%}
 .legend{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
-.legend span{white-space:nowrap}.legend i{display:inline-block;width:10px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.legend span{white-space:nowrap}.legend b{color:var(--ink);font-weight:600}.legend i{display:inline-block;width:10px;height:9px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .kv div{padding:5px 10px;border-bottom:1px solid var(--line);font-size:13px}
 .kv div:nth-child(even){text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -470,8 +470,7 @@ function detailHTML(l, prices) {
    ${canMark ? `<div><div class="marks">${mb('y', 'y · keep')}${mb('x', 'x · pass')}${mb('q', 'q · dig deeper')}</div>
      <div class="marknote">${l.mark_pending ? 'Saving to the sheet…' : l.mark === 'x' ? 'Ethos moves it to the Passed tab on his next morning run.' : l.mark === 'q' ? 'Sandi pastes the RealTracs link into the sheet.' : 'Tap a mark again to clear it.'}</div></div>` : ''}
    ${l.dw_profit != null ? `<div><div class="big">${money(l.dw_profit)}<small>doublewide profit · ${pct(l.dw_margin)} margin</small></div><div class="meta" style="margin-top:4px">Demand-adjusted ${money(l.dw_adj)} · ${demPill(l.demand)}</div></div>
-   <div><div class="stack" role="img" aria-label="Sale price split into costs and profit">${parts.map(p => `<i style="width:${p[1] / tot * 100}%;background:${p[2]}"></i>`).join('')}</div>
-   <div class="legend" style="margin-top:6px">${parts.map(p => `<span><i style="background:${p[2]}"></i>${p[0]} ${money(p[1])}</span>`).join('')}</div></div>`
+   <div><div class="legend">${parts.map(p => `<span>${p[0]} <b>${money(p[1])}</b></span>`).join('')}</div></div>`
    : `<div class="hand"><b>No doublewide comps yet.</b> There are no usable sold comps for this area, so profit can't be estimated.</div>`}
    <div class="kv"><div>Estimated sale price (${esc(dw.tab || 'area median')})</div><div>${money(dw.sale)}</div><div>Home cost (area median ${dw.sq ? Math.round(dw.sq).toLocaleString() : '—'} sq ft)</div><div>${money(dw.mh)}</div>
      <div>Total cost before selling</div><div>${money(dw.cost)}</div><div>Sold comps used</div><div>${dw.nc ?? '—'}</div><div>Price per acre</div><div>${money(l.price && l.acres ? l.price / l.acres : null)}</div><div>Days on market</div><div>${l.dom ?? '—'}</div></div>
