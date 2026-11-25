@@ -1,81 +1,364 @@
--- Bison Lead Gen (Lot Pipeline): database setup.
--- Safe to run again: every statement checks before it creates.
+-- Bison Lead Gen: database setup.
+-- Safe to run again: every statement checks before it creates or replaces.
 -- Everything is prefixed "lg" so it never touches the Job Tracker (jt_) or BuildTrack tables.
+-- The one exception is lg_under_contract(), which adds the lot to the hub's shared jobs table.
+--
+-- One leads table for all three kinds of deal:
+--   kind = 'lot'          doublewide and site-built share one list; each lot is underwritten both ways (dw / sb)
+--   kind = 'development'  large tracts to cut into lots; a lot cut from one points back to it (parent_id)
+--
+-- status: active (on the Lots tab) · set_aside (Under ¼ acre, DeKalb paused) · passed · dropped
+--         · under_contract (set in the app; the sync never changes it) · closed (bought; leaves the side rail)
+--         · off_market (gone from every tab)
 
--- 1. One row per lot on the Lots tab of "Lot Pipeline – East of Davidson".
---    data = the lot's numbers and notes as Ethos wrote them in the sheet.
---    mark = y (favorite) / x (pass) / q (RealTracs lookup) / '' (none).
---    mark_pending = marked in the app but not yet written to column A of the sheet.
-create table if not exists public.lg_lots (
-  id            text        primary key,
-  data          jsonb       not null default '{}'::jsonb,
-  mark          text        not null default '' check (mark in ('', 'y', 'x', 'q')),
-  mark_pending  boolean     not null default false,
-  mark_by       uuid,
-  mark_at       timestamptz,
-  on_sheet      boolean     not null default true,
-  sheet_row     integer,
-  first_synced  timestamptz not null default now(),
-  synced_at     timestamptz not null default now()
+
+create table if not exists public.lg_leads (
+  id             text        primary key,
+  kind           text        not null default 'lot' check (kind in ('lot', 'development')),
+  status         text        not null default 'active'
+                 check (status in ('active', 'set_aside', 'passed', 'dropped', 'under_contract', 'closed', 'off_market')),
+  status_note    text,                      -- why it was passed, dropped or set aside
+  fit            text        not null default 'both' check (fit in ('both', 'doublewide', 'site_built', 'none')),
+  address        text        not null,
+  county         text,
+  acres          numeric,
+  price          numeric,
+  listing_url    text,
+  realtracs_url  text,
+  mls            text,
+  office         text,
+  first_seen     date,
+  dom            integer,
+  demand         text,
+  flagged        boolean     not null default false,   -- restrictions, HOA or thin comps to check before offering
+  dw_profit      numeric,                  -- doublewide: Ethos's numbers
+  dw_adj         numeric,
+  dw_margin      numeric,
+  sb_profit      numeric,                  -- site-built: once those numbers are agreed
+  best_profit    numeric,                  -- the better of the two, for sorting (kept by lg_touch)
+  dev_lots       integer,                  -- development: lots the tract should yield
+  dev_per_lot    numeric,                  -- development: land cost per lot
+  dw             jsonb       not null default '{}'::jsonb,
+  sb             jsonb       not null default '{}'::jsonb,
+  dev            jsonb       not null default '{}'::jsonb,
+  info           jsonb       not null default '{}'::jsonb,
+  search         text,                     -- address, county, MLS #, office, subdivision, lower case (kept by lg_touch)
+  mark           text        not null default '' check (mark in ('', 'y', 'x', 'q')),
+  mark_pending   boolean     not null default false,   -- marked in the app, not yet written to column A
+  mark_by        uuid,
+  mark_at        timestamptz,
+  parent_id      text        references public.lg_leads (id) on delete set null,
+  job_id         text,                     -- the hub job, once under contract
+  contract       jsonb,                    -- numbers frozen at contract
+  contract_at    timestamptz,
+  contract_by    uuid,
+  closed_at      date,
+  sheet_tab      text,
+  sheet_row      integer,
+  seen_at        timestamptz,              -- last time a sync found it on the sheet
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
 );
-create index if not exists lg_lots_on_sheet_idx on public.lg_lots (on_sheet);
+create index if not exists lg_leads_list_idx    on public.lg_leads (kind, status, best_profit desc nulls last);
+create index if not exists lg_leads_county_idx  on public.lg_leads (county);
+create index if not exists lg_leads_mark_idx    on public.lg_leads (mark) where mark <> '';
+create index if not exists lg_leads_pending_idx on public.lg_leads (mark_pending) where mark_pending;
+-- Fast "contains" search on address, MLS #, subdivision, office.
+do $$ begin
+  create extension if not exists pg_trgm;
+  create index if not exists lg_leads_search_idx on public.lg_leads using gin (search gin_trgm_ops);
+exception when others then raise notice 'pg_trgm not available; search still works, just without the index';
+end $$;
 
--- 2. Sync status and tab counts (one row, id = 'meta').
+-- Price changes, so a lot whose price drops is easy to spot.
+create table if not exists public.lg_price_history (
+  id       bigint generated always as identity primary key,
+  lead_id  text        not null references public.lg_leads (id) on delete cascade,
+  price    numeric,
+  at       timestamptz not null default now()
+);
+create index if not exists lg_price_history_lead_idx on public.lg_price_history (lead_id, at desc);
+
+-- Who did what in Lead Gen: marks, contracts, developments added.
+create table if not exists public.lg_activity (
+  id       bigint generated always as identity primary key,
+  lead_id  text        not null,
+  action   text        not null,
+  detail   jsonb       not null default '{}'::jsonb,
+  by_user  uuid        default auth.uid(),
+  at       timestamptz not null default now()
+);
+create index if not exists lg_activity_lead_idx on public.lg_activity (lead_id, at desc);
+
 create table if not exists public.lg_meta (
   id          text        primary key,
   data        jsonb       not null default '{}'::jsonb,
   updated_at  timestamptz not null default now()
 );
 
--- 3. Who marked what, and when.
-create table if not exists public.lg_mark_log (
-  id      bigint generated always as identity primary key,
-  lot_id  text        not null,
-  mark    text        not null,
-  by_user uuid        default auth.uid(),
-  at      timestamptz not null default now()
-);
+-------------------------------------------------------------------------------
+-- Stamps and price history
+-------------------------------------------------------------------------------
+-- (Plain columns kept by a trigger rather than generated columns, which live updates can't carry.)
+create or replace function public.lg_touch() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  new.best_profit := greatest(new.dw_profit, new.sb_profit);
+  new.search := lower(new.address || ' ' || coalesce(new.county, '') || ' ' || coalesce(new.mls, '') || ' ' ||
+                      coalesce(new.office, '') || ' ' || coalesce(new.info ->> 'sub', ''));
+  return new;
+end $$;
+drop trigger if exists lg_leads_touch on public.lg_leads;
+create trigger lg_leads_touch before insert or update on public.lg_leads for each row execute function public.lg_touch();
 
--- 4. Only signed-in users flagged for Lead Gen can see lots.
---    (The Job Tracker team login and BuildTrack logins don't have the flag, so they see nothing.)
+create or replace function public.lg_track_price() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.price is not null and (tg_op = 'INSERT' or new.price is distinct from old.price) then
+    insert into public.lg_price_history (lead_id, price) values (new.id, new.price);
+  end if;
+  return null;
+end $$;
+drop trigger if exists lg_leads_price on public.lg_leads;
+create trigger lg_leads_price after insert or update of price on public.lg_leads for each row execute function public.lg_track_price();
+
+-------------------------------------------------------------------------------
+-- Who may see leads: the Lead Gen login (app_metadata.lg = true), or any hub admin signed in with their own login.
+-------------------------------------------------------------------------------
 create or replace function public.lg_allowed() returns boolean
-language sql stable as $$
-  select coalesce((auth.jwt() -> 'app_metadata' ->> 'lg')::boolean, false)
-$$;
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce((auth.jwt() -> 'app_metadata' ->> 'lg')::boolean, false) then return true; end if;
+  if to_regprocedure('public.is_admin()') is not null then return public.is_admin(); end if;
+  return false;
+end $$;
 
-alter table public.lg_lots     enable row level security;
-alter table public.lg_meta     enable row level security;
-alter table public.lg_mark_log enable row level security;
+do $$
+declare t text; p record;
+begin
+  foreach t in array array['lg_leads', 'lg_price_history', 'lg_activity', 'lg_meta'] loop
+    execute format('alter table public.%I enable row level security', t);
+    for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
+      execute format('drop policy %I on public.%I', p.policyname, t);
+    end loop;
+    execute format('create policy %I on public.%I for select to authenticated using (public.lg_allowed())', t || '_read', t);
+  end loop;
+end $$;
+-- No insert/update/delete rules: people change leads only through the functions below,
+-- and only the sync function (server side) writes what comes from the sheet.
 
-drop policy if exists lg_lots_read on public.lg_lots;
-create policy lg_lots_read on public.lg_lots for select to authenticated using (public.lg_allowed());
-drop policy if exists lg_meta_read on public.lg_meta;
-create policy lg_meta_read on public.lg_meta for select to authenticated using (public.lg_allowed());
-drop policy if exists lg_log_read on public.lg_mark_log;
-create policy lg_log_read on public.lg_mark_log for select to authenticated using (public.lg_allowed());
--- No insert/update/delete policies: people change marks only through lg_set_mark below,
--- and only the sync function (server side) writes lot data.
-
--- 5. Mark a lot from the app. The sync function then writes the mark to column A of the sheet.
+-------------------------------------------------------------------------------
+-- Marks: y favorite · x pass · q RealTracs lookup. Lots on the Lots tab are written back to column A by the sync.
+-------------------------------------------------------------------------------
 create or replace function public.lg_set_mark(p_id text, p_mark text) returns void
 language plpgsql security definer set search_path = public as $$
+declare l public.lg_leads;
 begin
   if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
   if coalesce(p_mark, '') not in ('', 'y', 'x', 'q') then raise exception 'bad mark'; end if;
-  update public.lg_lots
-     set mark = coalesce(p_mark, ''), mark_pending = true, mark_by = auth.uid(), mark_at = now()
-   where id = p_id and on_sheet;
-  if not found then raise exception 'lot not found'; end if;
-  insert into public.lg_mark_log (lot_id, mark) values (p_id, coalesce(p_mark, ''));
+  select * into l from public.lg_leads where id = p_id;
+  if not found or l.status not in ('active', 'set_aside') then raise exception 'This lead can''t be marked right now'; end if;
+  update public.lg_leads
+     set mark = coalesce(p_mark, ''), mark_by = auth.uid(), mark_at = now(),
+         mark_pending = (l.kind = 'lot' and l.sheet_tab is not null)
+   where id = p_id;
+  insert into public.lg_activity (lead_id, action, detail) values (p_id, 'mark', jsonb_build_object('mark', coalesce(p_mark, '')));
 end $$;
-revoke all on function public.lg_set_mark(text, text) from public, anon;
-grant execute on function public.lg_set_mark(text, text) to authenticated;
 
--- 6. Live updates: when Allen marks a lot, James sees it right away (and the other way round).
-alter table public.lg_lots replica identity full;
+-------------------------------------------------------------------------------
+-- Developments: added in the app until a search fills them in. The screen is land cost per lot.
+-- Lots per acre: 2.5 on sewer, 1 on septic, on the acres left after roads and drainage (25% by default).
+-------------------------------------------------------------------------------
+create or replace function public.lg_save_development(p jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_addr  text := nullif(trim(p ->> 'address'), '');
+  v_id    text := coalesce(nullif(p ->> 'id', ''), 'dev-' || trim(both '-' from regexp_replace(lower(coalesce(v_addr, '')), '[^a-z0-9]+', '-', 'g')));
+  v_ac    numeric := nullif(p ->> 'acres', '')::numeric;
+  v_pr    numeric := nullif(p ->> 'price', '')::numeric;
+  v_sewer boolean := coalesce((p ->> 'sewer')::boolean, false);
+  v_keep  numeric := coalesce(nullif(p ->> 'set_aside_pct', '')::numeric, 25);
+  v_lpa   numeric := coalesce(nullif(p ->> 'lots_per_acre', '')::numeric, case when v_sewer then 2.5 else 1 end);
+  v_lots  integer;
+begin
+  if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if v_addr is null then raise exception 'Add the address or a name for the tract'; end if;
+  if v_ac is null or v_ac <= 0 then raise exception 'Add the acreage'; end if;
+  v_lots := floor(v_ac * (1 - v_keep / 100) * v_lpa);
+  insert into public.lg_leads as d (id, kind, status, address, county, acres, price, listing_url, dev_lots, dev_per_lot, dev, info)
+  values (v_id, 'development', 'active', v_addr, nullif(p ->> 'county', ''), v_ac, v_pr, nullif(p ->> 'listing_url', ''),
+          v_lots, case when v_lots > 0 and v_pr is not null then round(v_pr / v_lots) end,
+          jsonb_build_object('sewer', v_sewer, 'set_aside_pct', v_keep, 'lots_per_acre', v_lpa,
+                             'water', nullif(p ->> 'water', ''), 'zoning', nullif(p ->> 'zoning', ''), 'flood', nullif(p ->> 'flood', '')),
+          jsonb_build_object('notes', nullif(p ->> 'notes', '')))
+  on conflict (id) do update set
+    address = excluded.address, county = excluded.county, acres = excluded.acres, price = excluded.price,
+    listing_url = excluded.listing_url, dev_lots = excluded.dev_lots, dev_per_lot = excluded.dev_per_lot,
+    dev = excluded.dev, info = d.info || excluded.info
+  where d.kind = 'development';
+  insert into public.lg_activity (lead_id, action, detail) values (v_id, 'save_development', p);
+  return v_id;
+end $$;
+
+-------------------------------------------------------------------------------
+-- Under contract: the lot becomes a job in the hub's shared jobs table (stage under_contract),
+-- so it shows up in the PM pipeline. Its underwriting is frozen on the lead as the starting budget.
+-------------------------------------------------------------------------------
+create or replace function public.lg_under_contract(p_id text, p_contract date, p_closing date, p_home text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  l public.lg_leads; v_job text; m text[];
+  v_home text := case when p_home in ('site', 'site_built') then 'site' else 'manufactured' end;
+begin
+  if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
+  select * into l from public.lg_leads where id = p_id for update;
+  if not found then raise exception 'lead not found'; end if;
+  if l.status = 'under_contract' then return l.job_id; end if;
+  if to_regclass('public.jobs') is null then raise exception 'The hub''s jobs table isn''t set up yet'; end if;
+  -- "0 Burgess Falls Rd, Baxter, TN 38544" -> street, city, state, zip
+  m := regexp_match(l.address, '^\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([A-Za-z]{2})\s*(\d{5})?');
+  insert into public.jobs (stage, name, street, city, state, zip, county, home_type, contract_date, closing_date)
+  values ('under_contract', coalesce(m[1], l.address), coalesce(m[1], l.address), m[2], upper(m[3]), m[4],
+          l.county, v_home, coalesce(p_contract, current_date), p_closing)
+  returning id into v_job;
+  update public.lg_leads set
+    status = 'under_contract', job_id = v_job, contract_at = now(), contract_by = auth.uid(), mark_pending = false,
+    contract = jsonb_build_object('home', v_home, 'price', l.price, 'acres', l.acres, 'contract_date', coalesce(p_contract, current_date),
+                                  'closing_date', p_closing, 'dw', l.dw, 'dw_profit', l.dw_profit, 'dw_margin', l.dw_margin,
+                                  'sb', l.sb, 'sb_profit', l.sb_profit, 'frozen_at', now())
+  where id = p_id;
+  insert into public.lg_activity (lead_id, action, detail)
+    values (p_id, 'under_contract', jsonb_build_object('job_id', v_job, 'home', v_home, 'contract_date', p_contract, 'closing_date', p_closing));
+  return v_job;
+end $$;
+
+-- Closed: the lot is bought. It leaves the side rail's Under contract list and moves to Closed.
+-- Happens when someone marks it closed here, or by itself once the Job Tracker moves the job past under contract.
+create or replace function public.lg_mark_closed(p_id text, p_date date) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.lg_leads set status = 'closed', closed_at = coalesce(p_date, current_date)
+   where id = p_id and status = 'under_contract';
+  if not found then raise exception 'Only a lead under contract can be closed'; end if;
+  insert into public.lg_activity (lead_id, action, detail) values (p_id, 'closed', jsonb_build_object('date', coalesce(p_date, current_date)));
+end $$;
+
+create or replace function public.lg_close_finished() returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer := 0;
+begin
+  if to_regclass('public.jobs') is null then return 0; end if;
+  update public.lg_leads l set status = 'closed', closed_at = coalesce(j.closing_date, current_date)
+    from public.jobs j
+   where l.status = 'under_contract' and l.job_id = j.id and j.stage not in ('lead', 'under_contract');
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-------------------------------------------------------------------------------
+-- Counts for the side rail and the tiles, in one call (the list itself loads 100 at a time).
+-------------------------------------------------------------------------------
+create or replace function public.lg_counts() returns jsonb
+language sql stable security invoker set search_path = public as $$
+  with a as (select * from public.lg_leads where kind = 'lot' and status = 'active'),
+  top as (select address, dw_profit from a where dw_profit is not null order by dw_profit desc limit 1)
+  select jsonb_build_object(
+    'views', jsonb_build_object(
+      'all',      (select count(*) from a),
+      'fav',      (select count(*) from a where mark = 'y'),
+      'hot',      (select count(*) from a where demand ilike 'hot%'),
+      'comps',    (select count(*) from a where dw_profit is not null),
+      'clean',    (select count(*) from a where not flagged),
+      'nocomps',  (select count(*) from a where dw_profit is null),
+      'q',        (select count(*) from a where mark = 'q'),
+      'x',        (select count(*) from a where mark = 'x'),
+      'sb',       (select count(*) from public.lg_leads where kind = 'lot' and fit = 'site_built' and status in ('active', 'dropped')),
+      'set_aside',(select count(*) from public.lg_leads where kind = 'lot' and status = 'set_aside'),
+      'passed',   (select count(*) from public.lg_leads where kind = 'lot' and status = 'passed'),
+      'dropped',  (select count(*) from public.lg_leads where kind = 'lot' and status = 'dropped'),
+      'uc',       (select count(*) from public.lg_leads where status = 'under_contract'),
+      'closed',   (select count(*) from public.lg_leads where status = 'closed'),
+      'gone',     (select count(*) from public.lg_leads where kind = 'lot' and status = 'off_market'),
+      'dev',      (select count(*) from public.lg_leads where kind = 'development' and status = 'active')),
+    'counties', coalesce((select jsonb_object_agg(county, n) from (select county, count(*) n from a where county is not null group by county) c), '{}'::jsonb),
+    'over50',   (select count(*) from a where dw_profit >= 50000),
+    -- Each deal under contract, soonest closing first. Closed deals drop off this list.
+    'deals',    coalesce((select jsonb_agg(jsonb_build_object('id', id, 'address', address, 'closing', contract ->> 'closing_date')
+                                   order by contract ->> 'closing_date' nulls last, address)
+                          from public.lg_leads where status = 'under_contract'), '[]'::jsonb),
+    'top',      (select to_jsonb(top) from top))
+$$;
+
+-------------------------------------------------------------------------------
+-- The sync's write: one call per batch. Keeps what the app owns (under contract, marks not yet written).
+-- Only the sync function (service key) may call it.
+-------------------------------------------------------------------------------
+create or replace function public.lg_sync_upsert(p_rows jsonb, p_seen timestamptz) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  insert into public.lg_leads as d (id, kind, status, status_note, fit, address, county, acres, price, listing_url, realtracs_url,
+       mls, office, first_seen, dom, demand, flagged, dw_profit, dw_adj, dw_margin, dw, info, mark, sheet_tab, sheet_row, seen_at)
+  select r.id, 'lot', r.status, r.status_note, coalesce(r.fit, 'both'), r.address, r.county, r.acres, r.price, r.listing_url, r.realtracs_url,
+       r.mls, r.office, r.first_seen, r.dom, r.demand, coalesce(r.flagged, false), r.dw_profit, r.dw_adj, r.dw_margin,
+       coalesce(r.dw, '{}'::jsonb), coalesce(r.info, '{}'::jsonb), coalesce(r.mark, ''), r.sheet_tab, r.sheet_row, p_seen
+  from jsonb_to_recordset(p_rows) as r(id text, status text, status_note text, fit text, address text, county text, acres numeric,
+       price numeric, listing_url text, realtracs_url text, mls text, office text, first_seen date, dom integer, demand text,
+       flagged boolean, dw_profit numeric, dw_adj numeric, dw_margin numeric, dw jsonb, info jsonb, mark text, sheet_tab text, sheet_row integer)
+  on conflict (id) do update set
+    status        = case when d.status = 'under_contract' then d.status else excluded.status end,
+    status_note   = excluded.status_note,
+    fit           = excluded.fit,
+    address       = excluded.address,
+    county        = excluded.county,
+    acres         = excluded.acres,
+    price         = coalesce(excluded.price, d.price),
+    listing_url   = coalesce(excluded.listing_url, d.listing_url),
+    realtracs_url = coalesce(excluded.realtracs_url, d.realtracs_url),
+    mls           = coalesce(excluded.mls, d.mls),
+    office        = coalesce(excluded.office, d.office),
+    first_seen    = coalesce(d.first_seen, excluded.first_seen),
+    dom           = excluded.dom,
+    demand        = excluded.demand,
+    flagged       = excluded.flagged,
+    dw_profit     = excluded.dw_profit,
+    dw_adj        = excluded.dw_adj,
+    dw_margin     = excluded.dw_margin,
+    dw            = case when excluded.dw = '{}'::jsonb then d.dw else excluded.dw end,
+    info          = d.info || excluded.info,
+    mark          = case when d.mark_pending then d.mark else excluded.mark end,
+    sheet_tab     = excluded.sheet_tab,
+    sheet_row     = excluded.sheet_row,
+    seen_at       = p_seen
+  where d.kind = 'lot';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.lg_sync_upsert(jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function public.lg_sync_upsert(jsonb, timestamptz) to service_role;
+revoke all on function public.lg_set_mark(text, text) from public, anon;
+revoke all on function public.lg_save_development(jsonb) from public, anon;
+revoke all on function public.lg_under_contract(text, date, date, text) from public, anon;
+revoke all on function public.lg_mark_closed(text, date) from public, anon;
+revoke all on function public.lg_close_finished() from public, anon, authenticated;
+grant execute on function public.lg_close_finished() to service_role;
+grant execute on function public.lg_mark_closed(text, date) to authenticated;
+grant execute on function public.lg_set_mark(text, text) to authenticated;
+grant execute on function public.lg_save_development(jsonb) to authenticated;
+grant execute on function public.lg_under_contract(text, date, date, text) to authenticated;
+grant execute on function public.lg_counts() to authenticated;
+
+-------------------------------------------------------------------------------
+-- Live updates: when Allen marks a lead, James sees it right away.
+-------------------------------------------------------------------------------
+alter table public.lg_leads replica identity full;
 do $$ begin
   if not exists (select 1 from pg_publication_tables
-                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'lg_lots') then
-    alter publication supabase_realtime add table public.lg_lots;
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'lg_leads') then
+    alter publication supabase_realtime add table public.lg_leads;
   end if;
 end $$;
+
+-- The first version's tables (never went live).
+drop table if exists public.lg_lots;
+drop table if exists public.lg_mark_log;

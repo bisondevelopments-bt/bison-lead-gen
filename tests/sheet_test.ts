@@ -1,43 +1,60 @@
-// Run: deno test tests/  (checks the Lots tab is read the way the app expects)
+// Run: deno test --allow-env --allow-read --allow-run=openssl tests/
+import { colLetter, collect, fitOf, lotId, parseTab } from "../supabase/functions/lg-sync/sheet.ts";
+
 function assertEquals(a: unknown, b: unknown) {
   const x = JSON.stringify(a), y = JSON.stringify(b);
   if (x !== y) throw new Error(`Expected ${y}\n     got ${x}`);
 }
-import { colLetter, countRows, lotId, parseLots } from "../supabase/functions/lg-sync/sheet.ts";
 
-const HEAD = ["x = pass / y = favorite / q = RealTracs lookup","Note (optional)","Address","Listing URL","RealTracs link (Sandi)","Land (list price)","Gville Exit","Defeated","Market demand","County","Comps tab","Area median sq ft","Est. sale price","MH (by area sq ft)","Setup","Infrastructure","Interest","Dispo","Total cost","Profit","Profit margin","Bank TN / Citizens","ABL","LOC","75%","65%","Price","Acres","Price/Acre","Manufactured-home status","Sewer","Water","# sold comps","Perc/Septic notes","Road frontage","Road surface","Flood notes","HOA","Subdivision","Days on market (Estately)","Notes","MLS #","Listing office","First seen","Sort key (profit; no comps last)","Comp match","Demand-adj. profit"];
+import { HEAD, ROW } from "./fixtures.ts";
 
-Deno.test("reads a Lots row into the app's fields", () => {
-  const row = ["Y","call agent","100 Test Rd, Smithville, TN 37166","https://example.com/listing","",41100,"","","Slow","DeKalb","DeKalb County, TN",1475,290000,61000,10000,30000,7000,17400,149100,123500,0.426,82900,46650,56800,68400,39400,41100,0.84,48929,"Unknown - check deed restrictions","","",3,"","County Road, Gravel","","not stated","No","Test Subdivision",12,"lake/resort-area subdivision",1234567,"Test Realty","2026-11-17",123500,"county - low confidence",104975];
-  const [l] = parseLots([HEAD, row, ["", "", ""]]);
-  assertEquals(l.row, 2);
-  assertEquals(l.mark, "y");
-  assertEquals(l.id, "100-test-rd-smithville-tn-37166");
-  const d = l.data as Record<string, unknown>;
-  assertEquals([d.p, d.pr, d.mg, d.ac, d.nc, d.dom, d.adj, d.sale, d.mh, d.cost], [41100, 123500, 0.426, 0.84, 3, 12, 104975, 290000, 61000, 149100]);
-  assertEquals([d.mls, d.fs, d.c, d.tab, d.dem, d.note, d.hoa, d.road], ["1234567", "2026-11-17", "DeKalb", "DeKalb County, TN", "Slow", "call agent", "No", "County Road, Gravel"]);
-  assertEquals(d.x, undefined); // empty unknown columns aren't kept
-  assertEquals("Price/Acre" in d || "price" in d, false);
+Deno.test("a Lots row becomes a lead", () => {
+  const { leads } = collect({ Lots: [HEAD, ROW, ["", "", ""]] });
+  assertEquals(leads.length, 1);
+  const l = leads[0];
+  assertEquals([l.id, l.status, l.mark, l.sheet_tab, l.sheet_row, l.fit, l.flagged], ["100-test-rd-smithville-tn-37166", "active", "y", "Lots", 2, "both", true]);
+  assertEquals([l.price, l.acres, l.dw_profit, l.dw_margin, l.dw_adj, l.dom, l.mls, l.first_seen, l.county, l.demand], [41100, 0.84, 123500, 0.426, 104975, 12, "1234567", "2026-11-17", "DeKalb", "Slow"]);
+  assertEquals([l.dw.sale, l.dw.mh, l.dw.cost, l.dw.nc, l.dw.tab], [290000, 61000, 149100, 3, "DeKalb County, TN"]);
+  assertEquals([l.info.sub, l.info.hoa, l.info.note, l.status_note], ["Test Subdivision", "No", "call agent", null]);
 });
 
 Deno.test("formatted values and unknown columns", () => {
   const row = HEAD.map(() => "");
   row[2] = "1 Main St"; row[5] = "$32,000"; row[20] = "43.5%"; row[6] = "yes";
-  const [l] = parseLots([HEAD, row]);
-  const d = l.data as Record<string, unknown>;
-  assertEquals([d.p, d.mg], [32000, 0.435]);
-  assertEquals(d.x, { "Gville Exit": "yes" });
-  assertEquals(l.mark, "");
+  const [p] = parseTab([HEAD, row]);
+  assertEquals([p.d.p, p.d.mg, p.d.x], [32000, 0.435, { "Gville Exit": "yes" }]);
 });
 
-Deno.test("columns moved and a duplicate address", () => {
-  const h = ["Address", "Profit", "x = pass / y = favorite", "Profit margin"];
-  const lots = parseLots([h, ["A St", 5, "q", 0.1], ["A St", 6, "z", 0.2]]);
-  assertEquals(lots.map((l) => [l.id, l.mark, l.row, (l.data as any).pr, (l.data as any).mg]), [["a-st", "q", 2, 5, 0.1], ["a-st-2", "", 3, 6, 0.2]]);
+Deno.test("Passed tab: shifted columns after Perc/Septic are ignored; listing link found anyway", () => {
+  const head = ["g4", "Pass reason", "Address", "County", "Profit", "Water", "Perc/Septic notes", "Road frontage", "Listing URL", "RealTracs link (Sandi)", "MLS #"];
+  const row = ["x", "too far out", "5 Far Rd", "Smith", 111750, "Private", "", "perc/soil mentioned", "", "https://www.estately.com/5-far", "3591956"];
+  const { leads } = collect({ Passed: [head, row] });
+  const l = leads[0];
+  assertEquals([l.status, l.status_note, l.dw_profit, l.info.wat, l.info.road, l.listing_url, l.mls], ["passed", "too far out", 111750, "Private", undefined, "https://www.estately.com/5-far", null]);
+});
+
+Deno.test("Dropped tab: no-manufactured-home lots become site-built candidates; perc failures fit neither", () => {
+  const head = ["Address", "County", "Price", "Acres", "Why dropped (quote from listing)", "Listing URL"];
+  const { leads } = collect({ "Dropped - Restricted": [head, ["461 S Plantation Dr", "Putnam", 19900, 0.75, "Site-built homes only.", "https://e/1"], ["7 Wet Rd", "Clay", 15000, 1, "Listing says it won't perc", "https://e/2"], ["9 Rule Rd", "Clay", 15000, 1, "All dwellings must be at least 1,800 sq ft site built", ""]] });
+  assertEquals(leads.map((l) => [l.status, l.fit, l.price, l.status_note?.slice(0, 10)]), [["dropped", "site_built", 19900, "Site-built"], ["dropped", "none", 15000, "Listing sa"], ["dropped", "site_built", 15000, "All dwelli"]]);
+});
+
+Deno.test("the Lots tab wins over Passed for the same address; set-aside tabs keep their reason", () => {
+  const passedHead = ["g4", "Pass reason", "Address", "County"];
+  const { leads, counts } = collect({
+    Lots: [HEAD, ROW],
+    Passed: [passedHead, ["x", "old pass", "100 Test Rd, Smithville, TN 37166", "DeKalb"], ["x", "", "6 Other Rd", "Smith"]],
+    "Under 0.25 ac": [["x = pass", "Note (optional)", "Address", "County"], ["", "", "8 Tiny Ln", "DeKalb"]],
+  });
+  assertEquals(leads.map((l) => [l.id, l.status, l.status_note]), [["100-test-rd-smithville-tn-37166", "active", null], ["8-tiny-ln", "set_aside", "Under ¼ acre"], ["6-other-rd", "passed", null]]);
+  assertEquals(counts, { Lots: 1, "Under 0.25 ac": 1, "DeKalb (paused)": 0, Passed: 2, "Dropped - Restricted": 0 });
+});
+
+Deno.test("restriction wording", () => {
+  assertEquals([fitOf({ mhs: "Unknown - check deed restrictions" }), fitOf({ mhs: "Restricted against manufactured homes" }), fitOf({ reason: "No mobile homes" }), fitOf({ perc: "failed perc test" }), fitOf({ notes: "approved for 2 bedrooms or less" })], ["both", "site_built", "site_built", "none", "none"]);
 });
 
 Deno.test("helpers", () => {
   assertEquals([colLetter(0), colLetter(25), colLetter(26), colLetter(46)], ["A", "Z", "AA", "AU"]);
-  assertEquals(countRows([["a"], [""], [], ["b"]]), 2);
   assertEquals(lotId("Lot 6 Sample Rd, Cookeville, TN"), "lot-6-sample-rd-cookeville-tn");
 });

@@ -1,6 +1,6 @@
 # Bison Lead Gen (Lot Pipeline)
 
-The lot pipeline for Bison Developments: Ethos's ranked lots, with y / x / q marks, on GitHub Pages.
+The lead list for Bison Developments: doublewide and site-built lots, and development tracts, on GitHub Pages.
 It uses the same Supabase database as the Job Tracker, in its own `lg_` tables.
 
 Only James and Allen use it. Lot prices, profit and lender numbers are visible only to logins marked for Lead Gen.
@@ -10,9 +10,9 @@ The Job Tracker team login, PMs, field supervisors and accounting see nothing he
 
 | Piece | Where | What it does |
 |---|---|---|
-| The app | `app/index.html` → GitHub Pages | The ranked lot list, lot details, sign-in, and the y / x / q buttons. |
-| Database | `supabase/sql/lead_gen.sql` | Tables `lg_lots`, `lg_meta` and `lg_mark_log`, plus the security rules. Names start with `lg` so the Job Tracker and BuildTrack are untouched. |
-| Sheet sync | `supabase/functions/lg-sync` | Copies the Lots tab of *Lot Pipeline – East of Davidson* into the hub and writes app marks back to column A. The Google key stays on the server. |
+| The app | `app/index.html` → GitHub Pages | One thin line per lead, as in the Job Tracker's compact view. Side rail lists, lead details, y / x / q marks, Under contract and Closed. |
+| Database | `supabase/sql/lead_gen.sql` | One table `lg_leads` for lots and developments, plus `lg_price_history`, `lg_activity` (who marked or contracted what) and the security rules. Names start with `lg`; the only hub table it writes is `jobs`, when a lot goes under contract. |
+| Sheet sync | `supabase/functions/lg-sync` | Copies the Lots, Under 0.25 ac, DeKalb (paused), Passed and Dropped - Restricted tabs of *Lot Pipeline – East of Davidson* into the hub, and writes app marks back to column A. The Google key stays on the server. |
 | Daily schedule | `supabase/sql/lead_gen_schedule.sql` | Runs the sync at 8:15 AM Central, after Ethos's 7:42 AM run. |
 | Deploy | `.github/workflows/deploy.yml` | Runs on every push: sets up Supabase, then publishes the site. |
 | Tests | `tests/` | `deno test --allow-env --allow-read --allow-run=openssl tests/` |
@@ -21,7 +21,16 @@ The Job Tracker team login, PMs, field supervisors and accounting see nothing he
 - The app reads the hub's copy, refreshed every morning and by the **Sync with the sheet now** button.
 - A mark made in the app is written to column A within seconds, the same as typing it there.
 - Before writing a mark, the sync checks that the row still holds the same address. If Ethos has re-sorted the sheet, the mark waits for the next sync instead of landing on the wrong row.
-- A lot that leaves the Lots tab (passed, dropped or sold) drops off the list but stays in the hub.
+- Passed, dropped and set-aside lots stay in the hub under **History**, so a lot that comes back is recognized and its price changes are kept.
+- Lots dropped for "no manufactured homes" show under **Site-built candidates**. A lot that won't perc fits neither.
+
+**Built for thousands of leads.** The list loads 100 at a time and keeps loading as you scroll. Search, lists, counties and sorting all run in the database. Use ↑ / ↓ to step through leads, y / x / q to mark, / to search.
+
+**Under contract → hub job.** *Mark under contract* adds the lot to the hub's shared `jobs` table at stage `under_contract`, so it shows in the Job Tracker's PM pipeline. The underwriting is frozen on the lead as the starting budget. Nothing is signed or sent.
+
+**Closed deals leave the side rail.** Each deal under contract is listed in the side rail by street, soonest closing first. Once it closes, it drops off and moves to History → Closed. That happens when someone taps *Mark closed*, or by itself on the next sync once the Job Tracker moves the job past under contract.
+
+**Developments** (5+ acres) are added with *+ Add* until a search fills them in. The app works out lots (2.5 per acre on sewer, 1 on septic, after 25% for roads and drainage) and land cost per lot against the $15,000 target ($20,000 with a flag).
 
 ## One-time setup
 
@@ -64,5 +73,6 @@ Delete the downloaded JSON key file after pasting it.
 ## Later
 
 - **Individual sign-ins:** when the Job Tracker moves off the shared team login, give James's and Allen's own logins `app_metadata.lg = true`. Then remove `LG_EMAIL` and `LG_PASSWORD`.
-- **Start Contract and Under contract buttons:** these come after the Job Tracker's jobs become the hub's shared jobs table.
+- **Start Contract button** (prepare the RF404 for review) and drafting the title, lender and broker emails from the Under contract step.
+- **Site-built numbers:** the search, comps and build cost per sq ft, once the open questions in the search rules are settled.
 - **Ethos writing to the hub directly:** once that happens, the sheet becomes a backup.
