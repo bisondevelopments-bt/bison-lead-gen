@@ -264,7 +264,7 @@ language sql stable security invoker set search_path = public as $$
   top as (select address, dw_profit from a where dw_profit is not null order by dw_profit desc limit 1)
   select jsonb_build_object(
     'views', jsonb_build_object(
-      'all',      (select count(*) from a),
+      'all',      (select count(*) from a where mark <> 'x'),   -- lots marked to pass leave All lots
       'fav',      (select count(*) from a where mark = 'y'),
       'hot',      (select count(*) from a where demand ilike 'hot%'),
       'comps',    (select count(*) from a where dw_profit is not null),

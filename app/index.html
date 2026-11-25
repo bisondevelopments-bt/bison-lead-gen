@@ -73,7 +73,7 @@ kbd{font:600 11px var(--font);border:1px solid var(--line);border-bottom-width:2
 /* the lead list: one thin line per lead */
 .tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
 table{width:100%;border-collapse:collapse;min-width:900px;table-layout:fixed}
-th,td{text-align:left;padding:4px 10px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.3;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.3;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 th{font-size:12px;color:var(--muted);font-weight:600;background:var(--panel2);position:sticky;top:0;z-index:1;padding-top:6px;padding-bottom:6px}
 th+th,td+td{border-left:1px solid var(--line)}
 th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -83,7 +83,15 @@ tbody tr.passing td{color:var(--muted)}
 td.mk{padding:0;text-align:center}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}
 .dot.y{background:var(--yellow)}.dot.x{background:var(--muted)}.dot.q{background:var(--blue)}.dot.p{outline:2px solid var(--yellow);outline-offset:1px}
-td.lot{font-weight:600}
+td.lot{font-weight:600;font-size:15px}
+.mkb{width:28px;height:26px;border:1px solid var(--line);background:var(--panel);border-radius:5px;font-size:14px;line-height:1;color:var(--muted);padding:0;vertical-align:middle}
+.mkb+.mkb{margin-left:4px}.mkb:hover{background:var(--panel2);color:var(--ink)}
+.mkb.y[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#1D2733}
+.mkb.x[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.mkb.q{display:none}
+.nav .deal{flex-direction:row!important;align-items:center!important;gap:10px!important}
+.deal .dn{display:grid;flex:1;min-width:0}
+.em{width:26px;height:26px;flex:none}.em circle{fill:#2E7D4F;stroke:#7FCB9C;stroke-width:1.5}.em text{fill:#fff;font:700 10px var(--head)}
 td.lot .tags{font-weight:500;margin-left:6px}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:0 6px;border-radius:8px;background:var(--panel2);color:var(--muted);white-space:nowrap;line-height:16px;vertical-align:1px}
 .pill.hot{background:var(--green-soft);color:var(--green)}.pill.slow{background:var(--red-soft);color:var(--red)}
@@ -172,13 +180,14 @@ td.lot .tags{font-weight:500;margin-left:6px}
   table{min-width:0;table-layout:auto;display:block}
   thead{display:none}
   tbody{display:block}
-  tbody tr{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);align-items:center}
+  tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:7px 10px;border-bottom:1px solid var(--line);align-items:center}
   td{display:none;border:0!important;padding:0!important}
   td.mk,td.lot,td.m-pr{display:block}
-  td.mk{grid-row:1/3}
-  td.lot{font-size:15px}
-  td.m-pr{grid-column:3;text-align:right;font-weight:700}
-  td.m-line{display:block;grid-column:2/4;font-size:12px;color:var(--muted)}
+  td.lot{font-size:15px;grid-column:1;grid-row:1}
+  td.mk{grid-column:2;grid-row:1;text-align:right}
+  td.m-line{display:block;grid-column:1;grid-row:2;font-size:12px;color:var(--muted)}
+  td.m-pr{grid-column:2;grid-row:2;text-align:right;font-weight:700}
+  .mkb{width:34px;height:32px}
   td.m-line .pill{font-size:10px}
 }
 @media (min-width:821px){td.m-line,td.m-pr{display:none}}
@@ -280,7 +289,7 @@ $('#signout').onclick = async () => { await sb.auth.signOut(); if (live) sb.remo
 const lots = q => q.eq('kind', 'lot');
 const active = q => lots(q).eq('status', 'active');
 const VIEWS = {
-  all:     { name: 'All lots',             group: 'lots', f: active },
+  all:     { name: 'All lots',             group: 'lots', f: q => active(q).neq('mark', 'x') },
   fav:     { name: 'Favorites',            group: 'lots', f: q => active(q).eq('mark', 'y') },
   hot:     { name: 'Hot areas',            group: 'lots', f: q => active(q).ilike('demand', 'hot%') },
   comps:   { name: 'Has comps',            group: 'lots', f: q => active(q).not('dw_profit', 'is', null) },
@@ -361,7 +370,7 @@ function renderNav() {
   $('#v-dev').innerHTML = navBtn('dev', 'Developments', v.dev);
   // Each deal under contract, soonest closing first. Once it closes it leaves this list (see History → Closed).
   const deals = COUNTS?.deals || [];
-  $('#v-deals').innerHTML = deals.length ? deals.map(d => `<button class="deal${sel && sel.id === d.id ? ' on' : ''}" data-deal="${esc(d.id)}"><span>${esc(street(d.address))}</span><small>${d.closing ? 'Closes ' + esc(shortDate(d.closing)) : 'No closing date yet'}</small></button>`).join('') : '<div class="none">Nothing under contract.</div>';
+  $('#v-deals').innerHTML = deals.length ? deals.map(d => `<button class="deal${sel && sel.id === d.id ? ' on' : ''}" data-deal="${esc(d.id)}"><span class="dn"><span>${esc(street(d.address))}</span><small>${d.closing ? 'Closes ' + esc(shortDate(d.closing)) : 'No closing date yet'}</small></span><svg class="em" viewBox="0 0 28 28" role="img" aria-label="Under contract"><title>Under contract</title><circle cx="14" cy="14" r="12.5"/><text x="14" y="18.2" text-anchor="middle">UC</text></svg></button>`).join('') : '<div class="none">Nothing under contract.</div>';
   $('#v-hist').innerHTML = HISTORY.map(k => navBtn(k, VIEWS[k].name, v[k])).join('');
   const cs = COUNTS?.counties || {};
   $('#v-counties').innerHTML = Object.keys(cs).sort().map(c => `<button data-c="${esc(c)}" class="${county === c ? 'on' : ''}">${esc(c)}<span class="count">${cs[c]}</span></button>`).join('');
@@ -383,6 +392,7 @@ function renderTop() {
 /* ---------- the list ---------- */
 const demPill = d => { if (!d) return ''; const c = /^hot/i.test(d) ? 'hot' : /slow/i.test(d) ? 'slow' : /thin|no comps/i.test(d) ? 'thin' : ''; return `<span class="pill ${c}">${esc(d)}</span>`; };
 const perLotPill = v => v == null ? '' : v <= 15000 ? '<span class="pill good">On target</span>' : v <= 20000 ? '<span class="pill thin">Over $15k</span>' : '<span class="pill warn">Over $20k</span>';
+const mkBtns = l => ['active', 'set_aside'].includes(l.status) ? `<button class="mkb y" data-rowmark="y" aria-pressed="${l.mark === 'y'}" title="Favorite (y)" aria-label="Favorite">★</button><button class="mkb x" data-rowmark="x" aria-pressed="${l.mark === 'x'}" title="Pass (x)" aria-label="Pass">✕</button>` : dot(l);
 const dot = l => `<span class="dot ${l.mark || ''}${l.mark_pending ? ' p' : ''}" title="${l.mark === 'y' ? 'Favorite' : l.mark === 'x' ? 'Marked to pass' : l.mark === 'q' ? 'RealTracs lookup' : ''}"></span>`;
 function tags(l) {
   const t = [];
@@ -406,10 +416,10 @@ function renderRows() {
       <td class="m-pr">${money(l.dev_per_lot)}</td><td class="m-line">${esc(l.county || '')} · ${l.acres ?? '—'} ac · ${l.dev_lots ?? '—'} lots · ${kmoney(l.price)}</td></tr>`).join('')
       : `<tr><td colspan="9"><div class="empty">No developments yet. Use “+ Add” in the side rail to add a tract.</div></td></tr>`;
   } else {
-    $('#cols').innerHTML = `<col style="width:24px"><col><col style="width:92px"><col style="width:58px"><col style="width:82px"><col style="width:80px"><col style="width:96px"><col style="width:140px"><col style="width:62px"><col style="width:${hist ? 220 : 72}px">`;
+    $('#cols').innerHTML = `<col style="width:78px"><col><col style="width:92px"><col style="width:58px"><col style="width:82px"><col style="width:80px"><col style="width:96px"><col style="width:140px"><col style="width:62px"><col style="width:${hist ? 220 : 72}px">`;
     $('#head').innerHTML = `<tr><th></th><th>Lot</th><th>County</th><th class="n">Acres</th><th class="n">Price</th><th class="n">$/acre</th><th>Demand</th><th class="n">Profit</th><th class="n">Margin</th><th>${hist ? 'Why' : 'Seen'}</th></tr>`;
     $('#rows').innerHTML = ROWS.length ? ROWS.map(l => `<tr data-id="${esc(l.id)}" class="${sel && sel.id === l.id ? 'on ' : ''}${l.mark === 'x' ? 'passing' : ''}">
-      <td class="mk">${dot(l)}</td>
+      <td class="mk">${mkBtns(l)}</td>
       <td class="lot" title="${esc(l.address)}">${esc(listAddr(l.address))}<span class="tags">${tags(l)}</span></td>
       <td>${esc(l.county || '—')}</td><td class="n">${l.acres ?? '—'}</td><td class="n">${money(l.price)}</td>
       <td class="n dim">${l.price && l.acres ? money(l.price / l.acres) : '—'}</td><td>${demPill(l.demand)}</td>
@@ -548,18 +558,19 @@ function step(d) {
 /* ---------- actions ---------- */
 async function setMark(l, m) {
   const id = l.id, cur = () => ROWS.find(x => x.id === id) || sel;
+  const redraw = () => { const c = cur(); if (sel && sel.id === id && $('#drawer').classList.contains('open')) openLead(c, true); else renderRows(); };
   if (l.mark === m) m = ''; // tapping the same mark again clears it
   const before = l.mark;
-  Object.assign(cur(), { mark: m, mark_pending: l.kind === 'lot' }); if (sel?.id === id) Object.assign(sel, { mark: m, mark_pending: l.kind === 'lot' });
-  openLead(sel, true);
+  Object.assign(cur(), { mark: m, mark_pending: l.kind === 'lot' }); if (sel?.id === id) Object.assign(sel, { mark: m, mark_pending: l.kind === 'lot' }); if (l !== cur()) Object.assign(l, { mark: m });
+  redraw();
   const { error } = await sb.rpc('lg_set_mark', { p_id: id, p_mark: m });
-  if (error) { Object.assign(cur(), { mark: before, mark_pending: false }); openLead(cur(), true); toast("That mark didn't save. Try again."); return; }
+  if (error) { Object.assign(cur(), { mark: before, mark_pending: false }); redraw(); toast("That mark didn't save. Try again."); return; }
   loadCounts();
-  if (l.kind !== 'lot') { Object.assign(cur(), { mark_pending: false }); openLead(cur(), true); toast('Saved.'); return; }
+  if (l.kind !== 'lot') { Object.assign(cur(), { mark_pending: false }); redraw(); toast('Saved.'); return; }
   toast(m ? `Marked ${MARKS[m].toLowerCase()}. Writing it to the sheet…` : 'Mark cleared. Updating the sheet…');
   const { data, error: e2 } = await sb.functions.invoke('lg-sync', { body: { mode: 'marks' } });
   if (e2 || !data?.ok) { toast("Saved here. It'll reach the sheet on the next sync."); return; }
-  Object.assign(cur(), { mark_pending: false }); if (sel?.id === id) { sel.mark_pending = false; openLead(sel, true); } else renderRows();
+  Object.assign(cur(), { mark_pending: false }); if (sel?.id === id) sel.mark_pending = false; redraw();
   toast(data.waiting ? "Saved here. The sheet was being re-sorted, so it'll go in on the next sync." : data.gone ? 'Saved here. That lot has already left its tab.' : 'Saved and written to the sheet.');
 }
 async function underContract(l) {
@@ -600,7 +611,12 @@ side.addEventListener('click', async e => {
 });
 $('#countyChip').addEventListener('click', e => { if (e.target.id === 'clearCounty') { county = ''; $('#countyChip').innerHTML = ''; renderNav(); loadList(false); } });
 $('#addDev').onclick = () => { closeSide(); devForm(null); };
-$('#rows').addEventListener('click', e => { const r = e.target.closest('tr[data-id]'); if (r) openLead(ROWS.find(l => l.id === r.dataset.id)); });
+$('#rows').addEventListener('click', e => {
+  const r = e.target.closest('tr[data-id]'); if (!r) return;
+  const l = ROWS.find(x => x.id === r.dataset.id), b = e.target.closest('button[data-rowmark]');
+  if (b) { setMark(l, b.dataset.rowmark); return; }
+  openLead(l);
+});
 $('#det').addEventListener('click', e => {
   if (!sel) return;
   const b = e.target.closest('button[data-mark]'); if (b) return setMark(sel, b.dataset.mark);
