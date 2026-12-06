@@ -34,6 +34,8 @@ The Job Tracker team login, PMs, field supervisors and accounting see nothing he
 
 ## One-time setup
 
+Done Dec 5, 2026: Google service account `lead-gen-sync` shares the sheet; GitHub variables, secrets and Pages are set.
+
 ### 1. Google access for the sheet sync
 
 1. Go to console.cloud.google.com and sign in as bisondevelopments@gmail.com. Create a project named **Bison Lead Gen**.
