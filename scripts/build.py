@@ -27,8 +27,8 @@ HEAD = f"""<meta name="theme-color" content="#1D2733">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lot Pipeline">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png?v=2">
-<link rel="icon" href="icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icon-180.png?v=3">
+<link rel="icon" href="icon-192.png?v=3">
 <script src="config.js"></script>
 <script src="{SUPABASE_JS}"></script>
 """
@@ -45,9 +45,9 @@ for f in os.listdir(os.path.join(ROOT, "static")):
     shutil.copy(os.path.join(ROOT, "static", f), SITE)
 json.dump({
     "name": "Bison Lot Pipeline", "short_name": "Lot Pipeline", "start_url": "./", "scope": "./",
-    "display": "standalone", "background_color": "#2E7D4F", "theme_color": "#2E7D4F",
-    "icons": [{"src": "icon-192.png?v=2", "sizes": "192x192", "type": "image/png"},
-              {"src": "icon-512.png?v=2", "sizes": "512x512", "type": "image/png"}],
+    "display": "standalone", "background_color": "#1D2733", "theme_color": "#1D2733",
+    "icons": [{"src": "icon-192.png?v=3", "sizes": "192x192", "type": "image/png"},
+              {"src": "icon-512.png?v=3", "sizes": "512x512", "type": "image/png"}],
 }, open(os.path.join(SITE, "manifest.webmanifest"), "w"))
 open(os.path.join(SITE, ".nojekyll"), "w").close()
 open(os.path.join(SITE, "robots.txt"), "w").write("User-agent: *\nDisallow: /\n")
