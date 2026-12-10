@@ -362,3 +362,76 @@ end $$;
 -- The first version's tables (never went live).
 drop table if exists public.lg_lots;
 drop table if exists public.lg_mark_log;
+
+-------------------------------------------------------------------------------
+-- The app's own records (Dec 10): deals, offers, the dashboard, starred order, ★/✕ per tab,
+-- email finds. One row per record, keyed "collection/id", the same shape the app used inside Claude.
+-------------------------------------------------------------------------------
+create table if not exists public.lg_docs (
+  coll        text        not null,
+  id          text        not null,
+  data        jsonb       not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid        default auth.uid(),
+  primary key (coll, id)
+);
+alter table public.lg_docs enable row level security;
+do $$ declare p record; begin
+  for p in select policyname from pg_policies where schemaname = 'public' and tablename = 'lg_docs' loop
+    execute format('drop policy %I on public.lg_docs', p.policyname);
+  end loop;
+end $$;
+create policy lg_docs_read   on public.lg_docs for select to authenticated using (public.lg_allowed());
+create policy lg_docs_insert on public.lg_docs for insert to authenticated with check (public.lg_allowed());
+create policy lg_docs_update on public.lg_docs for update to authenticated using (public.lg_allowed()) with check (public.lg_allowed());
+create policy lg_docs_delete on public.lg_docs for delete to authenticated using (public.lg_allowed());
+create or replace function public.lg_docs_stamp() returns trigger language plpgsql as $$
+begin new.updated_at := now(); new.updated_by := auth.uid(); return new; end $$;
+drop trigger if exists lg_docs_stamp on public.lg_docs;
+create trigger lg_docs_stamp before insert or update on public.lg_docs for each row execute function public.lg_docs_stamp();
+alter table public.lg_docs replica identity full;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'lg_docs') then
+    alter publication supabase_realtime add table public.lg_docs;
+  end if;
+end $$;
+
+-- Who is signed in, and may they use Lead Gen? (The app asks once at sign-in.)
+create or replace function public.lg_whoami() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_name text;
+begin
+  if to_regclass('public.people') is not null then
+    execute 'select name from public.people where auth_user_id = auth.uid() and active limit 1' into v_name;
+  end if;
+  return jsonb_build_object('allowed', public.lg_allowed(), 'name', coalesce(v_name, auth.jwt() ->> 'email'));
+end $$;
+revoke all on function public.lg_whoami() from public, anon;
+grant execute on function public.lg_whoami() to authenticated;
+
+-- Reference data the app reads (comps, site-built comps, rents, Deal Tracker snapshot), loaded on the Import page.
+create or replace function public.lg_meta_put(p_id text, p_data jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if p_id not in ('comps', 'comps_sb', 'rents', 'deals') then raise exception 'unknown reference data %', p_id; end if;
+  insert into public.lg_meta (id, data, updated_at) values (p_id, coalesce(p_data, '{}'::jsonb), now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+end $$;
+revoke all on function public.lg_meta_put(text, jsonb) from public, anon;
+grant execute on function public.lg_meta_put(text, jsonb) to authenticated;
+
+-- Deal files (contracts, inspections): a private bucket only Lead Gen logins can open.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('lg-files', 'lg-files', false, 26214400)
+on conflict (id) do nothing;
+do $$ declare p record; begin
+  for p in select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'lg_files_%' loop
+    execute format('drop policy %I on storage.objects', p.policyname);
+  end loop;
+end $$;
+create policy lg_files_read   on storage.objects for select to authenticated using (bucket_id = 'lg-files' and public.lg_allowed());
+create policy lg_files_insert on storage.objects for insert to authenticated with check (bucket_id = 'lg-files' and public.lg_allowed());
+create policy lg_files_update on storage.objects for update to authenticated using (bucket_id = 'lg-files' and public.lg_allowed());
+create policy lg_files_delete on storage.objects for delete to authenticated using (bucket_id = 'lg-files' and public.lg_allowed());

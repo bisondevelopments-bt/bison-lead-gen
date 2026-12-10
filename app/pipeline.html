@@ -1,0 +1,1693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bison Lot Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the Job Tracker's sibling: same plain jobsite tool, same team.
+   IDEA: one lot sheet seen three ways (doublewide, site-built, development), like a job board's tabs.
+   PICTURE: the ranked table itself, a bar on every row; the drawer splits each deal into its costs.
+   COLOUR and TYPE: Job Tracker palette (grey-green ground, ink #1D2733, yellow #F5B700); Barlow + Barlow Semi Condensed.
+   LAYOUT: 260px rail, tabs, tiles, assumptions, table; drawer from the right; rail slides in on phones. */
+:root{--bg:#E7EAE8;--panel:#FFFFFF;--panel2:#F4F6F5;--ink:#1D2733;--muted:#5C6975;--line:#D2D8D5;
+  --yellow:#F5B700;--yellow-soft:#FFF3C4;--green:#2E7D4F;--green-soft:#DDF0E3;--red:#B83227;--red-soft:#F8DEDA;--blue:#2F5F8A;--blue-soft:#DCE8F3;
+  --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--head:"Barlow Semi Condensed","Barlow",system-ui,Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141A20;--panel:#1D252D;--panel2:#232C35;--ink:#E5E9ED;--muted:#9AA6B1;--line:#303C47;--yellow-soft:#3D3310;--green:#5DBB84;--green-soft:#1C3527;--red:#E0685C;--red-soft:#3D1F1C;--blue:#79A8D4;--blue-soft:#1C2D3D;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141A20;--panel:#1D252D;--panel2:#232C35;--ink:#E5E9ED;--muted:#9AA6B1;--line:#303C47;--yellow-soft:#3D3310;--green:#5DBB84;--green-soft:#1C3527;--red:#E0685C;--red-soft:#3D1F1C;--blue:#79A8D4;--blue-soft:#1C2D3D;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.15}
+.app{display:grid;grid-template-columns:260px minmax(0,1fr);height:100%}
+aside{background:#1D2733;color:#E9EDF0;display:flex;flex-direction:column;overflow:auto}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) aside{background:#0E1317}}
+:root[data-theme=dark] aside{background:#0E1317}
+.brand{padding:20px 18px 14px;display:flex;align-items:center;gap:10px}
+.mark{width:30px;height:30px;background:var(--yellow);border-radius:4px;display:grid;place-items:center;color:#1D2733;font:700 18px var(--head)}
+.brand h1{font-size:22px;color:#fff}
+.nav{padding:4px 10px}
+.nav button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;background:none;border:0;color:#D5DCE2;padding:10px;border-radius:6px;font-weight:500;min-height:44px}
+.nav button:hover{background:rgba(255,255,255,.07)}
+.nav button.on{background:rgba(245,183,0,.16);color:#fff;box-shadow:inset 3px 0 0 var(--yellow)}
+.nav .count{margin-left:auto;font-size:13px;color:#9FB0BE}
+.sub{padding:14px 20px 4px;font-size:13px;color:#8FA0AE;font-weight:600}
+.side-foot{margin-top:auto;padding:12px 10px 16px;display:grid;gap:8px;border-top:1px solid rgba(255,255,255,.1)}
+.side-foot p{margin:0;font-size:13px;color:#9FB0BE;padding:0 6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:8px 14px;font-weight:600;min-height:44px;text-decoration:none;font-size:15px}
+.btn:hover{background:var(--panel2)}
+.btn.primary{background:var(--yellow);border-color:var(--yellow);color:#1D2733}
+.btn.ghost-dark{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#E9EDF0}
+main{overflow:auto}
+.top{padding:22px 28px 0}
+.top h2{font-size:30px;text-wrap:balance}
+.meta{color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 18px}
+.meta b{color:var(--ink);font-weight:600}
+.tabs{display:flex;gap:4px;margin-top:16px;border-bottom:2px solid var(--line);flex-wrap:wrap}
+.tabs button{background:none;border:0;padding:10px 14px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;min-height:44px}
+.tabs button.on{color:var(--ink);border-color:var(--yellow)}
+.tabs .n{font-size:13px;color:var(--muted);margin-left:6px;font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile span{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.tile b{display:block;font:700 30px/1.15 var(--head);margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{color:var(--muted);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.key{background:var(--yellow-soft);border-color:var(--yellow)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-bottom:12px;border-bottom:2px solid var(--line)}
+.ctl input,.ctl select{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px}
+.ctl input{flex:1 1 240px}
+.assume{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.assume summary{cursor:pointer;font-weight:600;min-height:28px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.agrid label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+.agrid input,.agrid select{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:16px;color:var(--ink);font-weight:500}
+.body{padding:14px 28px 60px}
+.count{color:var(--muted);font-size:14px;margin-bottom:8px}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:600;background:var(--panel2);white-space:nowrap}
+th.n,td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.on{background:var(--panel2)}
+tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--yellow)}
+.addr{font-weight:600}.addr small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.pill.hot,.pill.pass{background:var(--green-soft);color:var(--green)}.pill.slow,.pill.fail{background:var(--red-soft);color:var(--red)}
+.pill.thin,.pill.flag{background:var(--yellow-soft);color:var(--ink)}.pill.fav{background:var(--yellow);color:#1D2733}.pill.q,.pill.sb{background:var(--blue-soft);color:var(--blue)}
+.pill.warn{background:var(--red-soft);color:var(--red)}
+.profit{display:grid;gap:4px;min-width:130px}
+.profit b{font-variant-numeric:tabular-nums;text-align:right}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:4px}
+.bar.blue i{background:var(--blue)}
+.dim{color:var(--muted)}
+.empty{text-align:center;padding:48px 20px;color:var(--muted)}
+.empty h3{color:var(--ink);font-size:22px;margin-bottom:6px}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+.card h3{font-size:20px;margin-bottom:10px}
+.out{display:grid;gap:8px}
+.big{font:700 34px/1 var(--head);font-variant-numeric:tabular-nums}
+.big small{font:600 15px var(--font);color:var(--muted);margin-left:6px}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgba(0,0,0,.15);z-index:20;transform:translateX(100%);display:flex;flex-direction:column}
+.drawer.open{transform:none}
+@media(prefers-reduced-motion:no-preference){.drawer,aside{transition:transform .2s ease}}
+.drawer-h{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.drawer-h .x{margin-left:auto;background:none;border:0;font-size:28px;line-height:1;color:var(--muted);min-width:44px;min-height:44px}
+.drawer-b{padding:16px 18px 40px;overflow:auto;display:grid;gap:16px}
+.drawer-b h3{font-size:24px}
+.stack{display:flex;height:26px;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.stack i{display:block;height:100%}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend span{white-space:nowrap}.legend i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.kv div{padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.kv div:nth-child(even){text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kv div:nth-last-child(-n+2){border-bottom:0}
+.sec{font:700 17px var(--head)}
+.cav{margin:0;padding-left:18px;font-size:14px}.cav li{margin:4px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.hand{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:14px}
+.hand ol{margin:8px 0 0;padding-left:20px;font-size:14px}
+.note{font-size:13px;color:var(--muted)}
+.menu{display:none}.scrim{display:none}
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr);height:auto}
+  main{overflow:visible}
+  aside{position:fixed;inset:0 20% 0 0;z-index:30;transform:translateX(-100%)}
+  aside.open{transform:none;box-shadow:10px 0 30px rgba(0,0,0,.3)}
+  .scrim.on{display:block;position:fixed;inset:0;background:rgba(20,26,32,.4);z-index:25}
+  .menu{display:inline-flex;margin:14px 16px 0}
+  .top,.body{padding-left:16px;padding-right:16px}
+  .top h2{font-size:25px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .calc{grid-template-columns:minmax(0,1fr)}
+}
+/* Compact density, like the Job Tracker: one thin line per lot, smaller type, column dividers */
+.brand{padding:14px 16px 8px}.brand h1{font-size:21px}
+.nav{padding:0 8px}.nav button{padding:5px 10px;min-height:32px;font-size:14px;gap:8px}.nav .count{font-size:12px}
+.sub{padding:12px 18px 3px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+.nav .none{color:#8FA0AE;font-size:12px;padding:2px 10px 6px}
+.top{padding:12px 20px 0}.top h2{font-size:24px}.meta{margin-top:2px;font-size:13px}
+.tabs{margin-top:8px}.tabs button{padding:6px 12px;min-height:36px;font-size:15px}
+.tiles{gap:8px;margin-top:10px}
+.tile{padding:7px 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tile span{font-size:12px}.tile b{font-size:21px;margin:0 0 0 auto}.tile small{display:none}
+.ctl{margin-top:10px;padding-bottom:8px;gap:6px}.ctl input,.ctl select{min-height:34px;padding:5px 10px;font-size:14px}
+.assume{margin-top:10px;padding:8px 12px}
+.body{padding:8px 20px 40px}.count{font-size:13px;margin-bottom:6px}
+.tablewrap{border-radius:6px}
+th,td{padding:7px 10px;font-size:14px;line-height:1.3;white-space:nowrap}
+th{font-size:12px;padding-top:6px;padding-bottom:6px;position:sticky;top:0;z-index:1}
+th+th,td+td{border-left:1px solid var(--line)}
+td.lot{max-width:420px;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+td.mk{padding:3px 6px;width:1%}
+.mkb{width:28px;height:26px;border:1px solid var(--line);background:var(--panel);border-radius:5px;font-size:14px;line-height:1;color:var(--muted);padding:0;vertical-align:middle}
+.mkb+.mkb{margin-left:4px}.mkb:hover{background:var(--panel2);color:var(--ink)}
+.mkb.y[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#1D2733}
+.mkb.x[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+tr.passing td.lot,tr.passing td:not(.mk){color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1D2733;color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;font-weight:600;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px)}.toast[hidden]{display:none}
+.addr{display:inline}.addr small{display:inline;margin-left:6px;font-size:12px}
+.pill{font-size:11px;padding:0 6px;line-height:16px;border-radius:8px;vertical-align:1px}
+.flag{color:var(--red);font-size:12px;opacity:.75;margin-right:4px}
+.profit{display:flex;align-items:center;gap:6px;justify-content:flex-end;min-width:0}
+.profit .bar{width:44px;height:4px;flex:none;border-radius:2px}
+.drawer-b{grid-auto-rows:max-content;align-content:start;flex:1;gap:14px;padding:14px 16px 40px}
+.drawer-h{padding:8px 12px 8px 16px}.drawer-h .nx{background:none;border:0;color:var(--muted);min-width:36px;min-height:36px;font-size:16px;border-radius:5px}
+.drawer-h .nx:hover{background:var(--panel2)}.drawer-h .dmk{margin-left:auto;display:inline-flex;gap:6px}.drawer-h .dmk .mkb{width:40px;height:36px;font-size:17px}.drawer-h .dmk .mkb.x{margin:0;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:17px;line-height:1;min-width:0;min-height:0}.drawer-h .dmk .mkb.x:hover{background:var(--panel2);color:var(--ink)}.drawer-h .dmk .mkb.x[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}.drawer-h .dmk+.x{margin-left:0}
+.keys{float:right;font-size:12px;color:var(--muted)}
+kbd{font:600 11px var(--font);border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:var(--panel)}
+@media (max-width:820px){
+  .nav button{min-height:40px;font-size:15px}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile.key{grid-column:1/-1}
+  .keys{display:none}
+  .tablewrap{overflow:visible}
+  table{min-width:0;display:block}thead{display:none}tbody{display:block}
+  tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 10px;border-bottom:1px solid var(--line)}
+  td{display:block;border:0!important;padding:0!important;font-size:12px;color:var(--muted)}
+  td.lot{flex:1 1 calc(100% - 96px);max-width:none;font-size:15px;color:var(--ink);order:0}
+  td.lot .addr small{display:none}
+  td.mk{order:1;width:auto}
+  td:not(.lot):not(.mk){order:2}
+  td.dm{margin-left:auto}
+  .mkb{width:34px;height:32px}
+  td.mh{display:none}
+  td.n .profit .bar{display:none}
+}
+
+.nav button.deal{display:flex;align-items:center;gap:10px;padding:6px 10px}
+.deal .dn{display:grid;flex:1;min-width:0}.deal .dn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deal .dn small{font-size:11px;color:#9FB0BE}
+.em{width:26px;height:26px;flex:none}
+.em.uc circle{fill:#2E7D4F;stroke:#7FCB9C;stroke-width:1.5}.em.uc text{fill:#fff;font:700 10px var(--head);letter-spacing:.02em}
+.em.ct circle{fill:none;stroke:#F5B700;stroke-width:1.8}.em.ct path{fill:none;stroke:#F5B700;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.em.of .pg{fill:#F4F6F5;stroke:#F5B700;stroke-width:1.6;stroke-linejoin:round}.em.of .fold{fill:none;stroke:#F5B700;stroke-width:1.6;stroke-linejoin:round}
+.em.of .ln{stroke:#9FB0BE;stroke-width:1.6;stroke-linecap:round}.em.of .arh{stroke:#1D2733;stroke-width:6;stroke-linecap:round}.em.of .ar{fill:none;stroke:#F5B700;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+.cstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cs{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 10px;display:grid}
+.cs span{font-size:12px;font-weight:600;color:var(--muted)}.cs b{font:700 22px/1.15 var(--head);font-variant-numeric:tabular-nums}.cs small{font-size:11px;color:var(--muted)}
+.cs:nth-child(-n+2){background:var(--yellow-soft);border-color:var(--yellow)}
+.ctab{border:1px solid var(--line);border-radius:6px;overflow:auto}
+.ctab table{min-width:0;width:100%}.ctab th,.ctab td{padding:5px 8px;font-size:13px}.ctab td:first-child{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:820px){.ctab table{display:table}.ctab thead{display:table-header-group}.ctab tbody{display:table-row-group}.ctab tr{display:table-row;padding:0}.ctab td,.ctab th{display:table-cell;padding:5px 8px!important;border-bottom:1px solid var(--line)!important;font-size:12px;color:var(--ink)}}
+.toplinks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.toplinks .btn{min-height:36px;padding:6px 12px;font-size:14px}.toplinks small{font-weight:500;opacity:.75;margin-left:2px}
+
+.offerbtn{border-color:var(--ink);font-weight:700}
+.linkback{background:none;border:0;padding:0;color:var(--muted);font-weight:600;font-size:13px;min-height:28px}
+.oform{display:grid;gap:10px}.oform label{display:grid;gap:3px;font-size:12px;font-weight:600;color:var(--muted)}
+.oform input,.oform select,.oform textarea{border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:var(--panel);font-size:16px;min-height:40px;color:var(--ink);font-weight:500}
+.oform .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.oform .opt{font-weight:500;color:var(--muted)}
+.ohelp{font-size:13px;color:var(--muted);background:var(--yellow-soft);border:1px solid var(--yellow);border-radius:6px;padding:7px 10px}.ohelp b{color:var(--ink)}
+.err{color:var(--red);font-size:13px;font-weight:600}
+@media (max-width:520px){.oform .row2{grid-template-columns:1fr}}
+.legend b{color:var(--ink);font-weight:600}
+/* Active deals in the side rail: each one in its own thin, rounded box */
+.nav button.deal{border:1px solid var(--yellow);border-radius:8px;margin-bottom:6px;padding:7px 10px;background:none}
+.nav button.deal:hover,.nav button.deal.on{background:none;border-width:2px;padding:6px 9px}
+/* Deal page */
+main.dealmode .top,main.dealmode #body{display:none}
+.dealview{padding:16px 20px 60px}
+main:not(.dealmode) .dealview{display:none}
+.dhead .dtitle{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}.dhead h2{font-size:28px}
+.dhead .em{width:30px;height:30px}
+.dhead{position:relative}.dstep{position:absolute;top:0;right:0}.dhead .dtitle{padding-right:220px}
+@media(max-width:600px){.dstep{position:static;width:100%;margin:8px 0 0}.dhead .dtitle{padding-right:0}}
+.dcard{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.drow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.drow>div{padding:12px 16px;display:grid}.drow>div+div{border-left:1px solid var(--line)}
+.drow span{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.drow b{font:700 22px/1.2 var(--head)}.drow small{color:var(--muted);font-size:13px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;padding:16px 20px 20px}
+.dsec{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 0 8px}
+.todo{list-style:none;margin:0;padding:0}.todo li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.todo li span{flex:1}.todo li.done span{color:var(--muted);text-decoration:line-through}
+.tick{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--muted);background:none;flex:none;position:relative;padding:0}
+.tick::after{content:"";position:absolute;left:7px;top:3.5px;width:6px;height:11px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);opacity:.6}
+.tick[aria-pressed=true]{background:var(--green);border-color:var(--green)}.tick[aria-pressed=true]::after{border-color:#fff;opacity:1}
+.tdel{background:none;border:0;color:var(--muted);font-size:18px;opacity:0;min-width:28px;min-height:28px}.todo li:hover .tdel,.tdel:focus-visible{opacity:1}
+.addtodo{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:18px;margin-top:8px}
+.addtodo input{flex:1;border:0;background:none;font-size:16px;padding:8px 0;color:var(--ink)}.addtodo input:focus{outline:none;border-bottom:1px solid var(--yellow)}
+.dside{display:grid;gap:14px;align-content:start}
+.dside textarea{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--panel);font-size:15px;color:var(--ink);width:100%;resize:vertical}
+.dnote{margin:0;font-size:14px;color:var(--muted)}
+.kvs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;margin-top:6px}.kvs div:nth-child(odd){color:var(--muted)}
+.dform{display:grid;gap:8px;margin-top:8px}.dform label{display:grid;gap:3px;font-size:12px;font-weight:600;color:var(--muted)}
+.dform input,.dform select{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);font-size:16px;min-height:38px;color:var(--ink)}
+.linkdanger{background:none;border:0;color:var(--red);font-weight:600;min-height:44px;padding:0 8px}
+@media (max-width:820px){.drow{grid-template-columns:repeat(2,minmax(0,1fr))}.drow>div:nth-child(3){border-left:0}.drow>div:nth-child(n+3){border-top:1px solid var(--line)}
+ .dgrid{grid-template-columns:minmax(0,1fr)}.dealview{padding:12px}.tdel{opacity:1}}
+.dform[hidden],.kvs[hidden]{display:none}
+.dside textarea{font:inherit;font-size:15px}
+
+.dlayout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start;margin-top:14px}.dlayout .dcard{margin-top:0}
+.docs{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;position:sticky;top:12px}
+.dprog{font-size:14px;color:var(--muted);margin-bottom:6px}.dprog b{color:var(--ink);font:700 20px var(--head)}.dprog .bar{height:5px;margin-top:6px}
+.doclist{list-style:none;margin:0;padding:0}.doclist li{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.35}
+.doclist li span{flex:1}.doclist em{font-style:normal;font-size:11px;color:var(--muted);background:var(--panel2);border-radius:8px;padding:0 6px;white-space:nowrap}
+.doclist li.in span{color:var(--muted)}.doclist li.na span{color:var(--muted);text-decoration:line-through;opacity:.7}
+.dk{width:20px;height:20px;border-radius:4px;border:1.5px solid var(--muted);background:none;flex:none;margin-top:1px;position:relative;padding:0}
+.dk[aria-pressed=true]{background:var(--green);border-color:var(--green)}.dk[aria-pressed=true]::after{content:"";position:absolute;left:5.5px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.doclist li.na .dk{opacity:.35}
+.doclist li:not(.na) .nab{opacity:0}.doclist li:hover .nab,.doclist .nab:focus-visible{opacity:1}
+.doclist .nab{white-space:nowrap;background:none;border:0;color:var(--muted);font-size:11px;padding:2px 4px;min-height:24px;border-radius:4px}.doclist .nab:hover{background:var(--panel2);color:var(--ink)}
+.miss{color:var(--red);font-weight:600}
+@media (hover:none){.doclist li:not(.na) .nab{opacity:1}}
+@media (max-width:1100px){.dlayout{grid-template-columns:minmax(0,1fr)}.docs{position:static}}
+
+.dtabs{margin-top:12px}
+.dlayout[hidden]{display:none}
+.docstab{margin-top:14px}
+.agent{padding:16px 20px;border-bottom:1px solid var(--line)}
+.agrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.agrid3 label{display:grid;gap:3px;font-size:12px;font-weight:600;color:var(--muted)}
+.agrid3 input,.lin{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);font-size:15px;min-height:36px;color:var(--ink)}
+.lin{width:100%;min-width:140px}
+.dactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px 20px 8px}.dactions .hand{display:grid;gap:6px;align-content:start}.dactions .btn{justify-self:start;min-height:36px;font-size:14px}
+.doctable{margin:8px 20px 10px}.doctable td{white-space:normal;vertical-align:top;font-size:13.5px}.doctable td.dt{max-width:none;min-width:240px}
+.doctable tr.in td.dt{color:var(--muted)}.doctable tr.na td{color:var(--muted)}.doctable tr.na td.dt{text-decoration:line-through}
+.doctable em{font-style:normal;font-size:11px;color:var(--muted);background:var(--panel2);border-radius:8px;padding:0 6px}
+.doctable .nab{background:none;border:0;color:var(--muted);font-size:12px;white-space:nowrap}
+.lnk{background:none;border:0;padding:0;color:var(--blue);font-weight:600;font-size:13px;cursor:pointer}
+@media (max-width:820px){.agrid3,.dactions{grid-template-columns:minmax(0,1fr)}.doctable{margin:8px 12px}.doctable td.dt{min-width:180px}}
+
+.dropzone{margin:6px 20px 4px;border:2px dashed var(--line);border-radius:10px;padding:18px;display:grid;gap:4px;justify-items:center;text-align:center;cursor:pointer;background:var(--panel2)}
+.dropzone b{font:700 17px var(--head)}.dropzone span{font-size:13px;color:var(--muted);max-width:560px}
+.dropzone.over{border-color:var(--yellow);background:var(--yellow-soft)}.dropzone:focus-visible{outline:3px solid var(--yellow)}
+.dz-off{color:var(--red)!important;font-weight:600}
+.pending{margin:8px 20px;display:grid;gap:6px}.prow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.prow span{font-weight:600;font-size:14px}
+.prow select{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--ink);font-size:14px}
+.doctable tr.over td{background:var(--yellow-soft)}
+.doctable td.files{max-width:220px}.doctable td.files a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--blue);text-decoration:none;margin-bottom:2px}
+
+.cbox{display:grid;gap:10px}
+.cf{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px 14px}
+.cf>div{display:grid;gap:1px;align-content:start}.cf>div.w{grid-column:1/-1}
+.cf span{font-size:12px;color:var(--muted);font-weight:600}.cf b{font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.cf>div.w b{font-weight:500}.kd{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.kd li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;font-size:14px;border-bottom:1px dashed var(--line);padding:3px 0}
+.kd li span{color:var(--muted)}.kd li small{color:var(--muted);font-size:12px;min-width:56px;text-align:right}
+.cflags{font-size:13px;color:var(--red);display:grid;gap:2px}
+
+.dtop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;padding:14px 20px;border-bottom:1px solid var(--line);align-items:stretch}
+.dtop .agent{padding:0;border:0}
+.agc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:6px}
+.agc input{border:1px solid var(--line);border-radius:6px;padding:5px 9px;background:var(--panel);font-size:14px;min-height:34px;color:var(--ink)}
+.agc #agEmail{grid-column:1}.agc .btn{min-height:34px;padding:4px 12px;font-size:14px}
+.dtop .dropzone{margin:0;padding:12px;align-content:center}.dtop .dropzone b{font-size:16px}.dtop .dropzone span{font-size:12.5px}
+@media (max-width:820px){.dtop{grid-template-columns:minmax(0,1fr)}}
+body.dragging .dealview .dcard,body.dragging .dealview .docs{outline:2px dashed var(--yellow);outline-offset:2px}
+body.dragging #docList li:hover{background:var(--yellow-soft)}
+body.noscroll{overflow:hidden}
+.splitter{position:fixed;inset:0;z-index:30;background:rgba(15,20,25,.55);display:grid;place-items:center;padding:16px}
+.sp-box{position:relative;background:var(--panel);border-radius:12px;width:min(1100px,100%);max-height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sp-head{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;padding:16px 20px;border-bottom:1px solid var(--line)}.sp-head h3{font-size:22px}.sp-head .note{max-width:70ch}
+.sp-grid{overflow:auto;padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;align-content:start;background:var(--panel2)}
+.sp-pg{display:grid;gap:6px;align-content:start;padding:6px;border-radius:8px;border:2px solid transparent}.sp-pg.first{border-color:var(--yellow);background:var(--panel)}.sp-pg.skip .sp-th{opacity:.35}
+.sp-th{position:relative;padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;aspect-ratio:8.5/11;overflow:hidden}.sp-th img{width:100%;height:100%;object-fit:contain;display:block}
+.sp-th span{position:absolute;left:6px;top:6px;background:#1D2733;color:#fff;font-size:12px;font-weight:700;border-radius:4px;padding:1px 7px}
+.sp-pg select{width:100%;min-height:40px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:4px 6px;font-size:14px}.sp-pg small{font-size:12px;color:var(--muted)}.sp-pg small b{color:var(--ink)}.sp-pg small em{color:var(--red);font-style:normal;font-weight:600}.sp-pg.blank{border-color:var(--red)}
+.sp-foot{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 20px;border-top:1px solid var(--line)}
+.sp-sum{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted)}.sp-sum b{color:var(--ink)}
+.sp-big{position:absolute;inset:0;background:var(--panel);display:grid;grid-template-rows:auto minmax(0,1fr)}
+.sp-bar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}.sp-bar b{margin:0 auto}
+.sp-img{overflow:auto;padding:16px;background:var(--panel2);display:grid;justify-items:center}.sp-img img{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+@media(max-width:600px){.splitter{padding:0}.sp-box{border-radius:0;height:100%}.sp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-foot{flex-direction:column;align-items:stretch}}
+main.homemode .top,main.homemode #body{display:none}main:not(.homemode) .homeview{display:none}
+.homeview{padding:20px 24px 60px}
+.homebtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;flex:none}
+.nav .count.new{background:var(--yellow);color:#1D2733;border-radius:10px;padding:0 7px;font-weight:700}
+.hhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.hhead h2{font-size:34px}
+.htiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.htiles .tile{display:grid;gap:2px;padding:14px 16px}.htiles .tile span{font-size:13px;color:var(--muted);font-weight:600}.htiles .tile b{font:700 34px/1.1 var(--head);margin:0;text-align:left}.htiles .tile small{font-size:13px;color:var(--muted)}
+.htiles .tile.key{border-color:var(--yellow);box-shadow:inset 0 0 0 1px var(--yellow)}
+.hgrid2 .hcol2{display:contents}@media(min-width:901px){.hgrid.hgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}.hgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}.hgrid .dcard{margin-top:0}
+.hcol{padding:16px 18px}.hcol2{display:grid;gap:16px}
+.htodo{list-style:none;margin:0;padding:0;display:grid}
+.htodo>li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.htodo .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);margin:0 6px}.htodo li.warn .dot{background:var(--red)}.htodo li.warn{color:var(--red)}
+.htodo li.none{display:block;color:var(--muted)}
+.htodo li.mail{grid-template-columns:auto minmax(0,1fr);align-items:start;background:var(--yellow-soft);border:1px solid var(--yellow);border-radius:8px;padding:12px 14px;margin:4px 0 8px}
+.mi{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:1.6;margin-top:2px}.mbody{display:grid;gap:4px}.mbody b{font-size:16px}.mbody p{margin:0;font-size:14px}.mbody small{font-size:13px;color:var(--muted)}
+.macts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.macts .btn{min-height:38px;padding:6px 14px;font-size:14px}
+.htodo .tick{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:none;padding:0}.htodo .tick[aria-pressed=true]{background:var(--green);border-color:var(--green)}
+.htodo li.done span{text-decoration:line-through;color:var(--muted)}
+.hadd{width:100%;margin-top:10px;border:1px dashed var(--line);border-radius:8px;padding:10px 12px;background:none;font-size:15px;min-height:44px}
+.hwatch{margin-top:12px;font-size:13px}
+.hrow{display:flex;width:100%;align-items:center;gap:10px;justify-content:space-between;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;min-height:48px}
+.hrow:hover{background:var(--panel2)}.hrow>span{display:grid}.hrow small{color:var(--muted);font-size:13px}.hrow .em{width:26px;height:26px;flex:none}
+.ncbox{position:relative;background:var(--panel);border-radius:12px;width:min(620px,100%);max-height:100%;overflow:auto;padding:22px 24px;display:grid;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.ncbox h3{font-size:26px;text-wrap:balance;margin-top:4px}
+.ncbox .wiztop{display:grid;gap:6px;padding-right:36px}.ncbox .wiztop span{font-size:13px;font-weight:600;color:var(--muted)}
+.nbar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden}.nbar i{display:block;height:100%;background:var(--yellow)}
+.wizx{position:absolute;top:14px;right:14px;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:26px;line-height:1}.wizx:hover{background:var(--panel2);color:var(--ink)}
+.ncbox .f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted)}.ncbox .f input{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--panel);color:var(--ink);font-weight:500}
+.ncbox .f[hidden]{display:none}.ncbox .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ncbox .cards{display:grid;gap:8px}
+.ncbox .cards label{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:13px 14px;cursor:pointer;font-weight:600;font-size:17px;background:var(--panel)}
+.ncbox .cards label:hover{border-color:var(--muted)}.ncbox .cards input{width:19px;height:19px;margin:0;accent-color:var(--yellow);flex:none}
+.ncbox .cards label:has(input:checked){border-color:var(--yellow);background:var(--yellow-soft)}.ncbox .cards small{display:block;font-weight:500;font-size:14px;color:var(--muted)}
+.ncbox .acts{display:flex;gap:10px;margin-top:8px}
+.ncfrom{background:var(--yellow-soft);border-radius:8px;padding:8px 12px;font-size:14px;font-weight:600}
+.ncfiles{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}.ncfiles small{color:var(--muted)}
+.ncrev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:6px 0 0;font-size:15px}.ncrev dt{color:var(--muted);font-weight:600}.ncrev dd{margin:0}
+@media(max-width:900px){.htiles{grid-template-columns:repeat(2,minmax(0,1fr))}.hgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.homeview{padding:12px}.ncbox{border-radius:0;height:100%;padding:18px}.ncbox .two{grid-template-columns:minmax(0,1fr)}.hhead .btn{width:100%}}
+.ctag{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:#1D2733;background:var(--yellow-soft);border:1px solid var(--yellow);border-radius:10px;padding:0 7px;vertical-align:1px}
+.ncbox .f>span{display:flex;align-items:center;flex-wrap:wrap}
+.ncreading{display:flex;gap:12px;align-items:center;border:1px dashed var(--yellow);border-radius:10px;padding:22px 16px;background:var(--yellow-soft);font-weight:600}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--yellow);animation:spin 1s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.ncbox .cflags{display:grid;gap:4px;font-size:14px;color:var(--red)}
+
+.dright{display:grid;gap:12px;align-content:start;position:sticky;top:12px}
+.dright .hand{background:var(--panel)}
+.attn{background:var(--yellow-soft);border:2px solid var(--yellow);border-radius:10px;padding:12px 14px}
+.attn.clear{background:var(--green-soft);border-color:var(--green)}
+.attn .ahead{display:flex;align-items:center;gap:8px}.attn .ahead b{font:700 18px var(--head)}
+.acount{background:#1D2733;color:#fff;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700}
+.attn ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:0}
+.attn li{display:flex;gap:8px;justify-content:space-between;align-items:baseline;padding:6px 0;border-top:1px solid rgba(0,0,0,.08);font-size:14px;line-height:1.35}
+.attn li.warn{color:var(--red);font-weight:600}.attn li.flag{color:var(--ink)}
+.attn p{margin:6px 0 0;font-size:14px}
+.dbottom{margin-top:16px}.dbottom .docs{position:static}
+.dbottom .doclist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+.dbottom .kvs{grid-template-columns:repeat(2,auto minmax(0,1fr))}
+@media (max-width:1100px){.dright{position:static}}
+@media (max-width:800px){.dbottom .doclist{grid-template-columns:minmax(0,1fr)}.dbottom .kvs{grid-template-columns:auto minmax(0,1fr)}}
+.grade{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;font:700 13px/1 var(--head);background:var(--panel2);color:var(--muted)}
+.grade.gA{background:#1E7A46;color:#fff}.grade.gB{background:#CFE8D8;color:#14532D}.grade.gC{background:#FBE7A6;color:#5B4300}.grade.gD{background:#F4D3CF;color:#8A1C12}
+td.c,th.c{text-align:center}
+.gradebox{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.gradebox .grade{width:40px;height:40px;font-size:22px;border-radius:8px;flex:none}.gradebox b{display:block;font-size:15px}.gradebox small{display:block;font-size:13px;color:var(--muted)}
+.rres{display:inline-grid;place-items:center;min-width:34px;height:22px;padding:0 6px;border-radius:6px;font:700 12px/1 var(--head);background:var(--panel2);color:var(--muted)}
+.rres.rap{background:#1E7A46;color:#fff}.rres.rpass{background:#CFE8D8;color:#14532D}.rres.rfail{background:#F4D3CF;color:#8A1C12}
+.rentbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.rentbox .rtop{display:flex;gap:10px;align-items:center}.rentbox .rtop .rres{min-width:44px;height:32px;font-size:15px}.rentbox b{display:block}.rentbox small{display:block;color:var(--muted);font-size:13px}
+td .ok{color:var(--green);font-weight:700}td .short{color:var(--red);font-weight:700}
+.rres.rclose{background:#FBE7A6;color:#5B4300}
+.kv .kvnote{grid-column:1/-1;font-size:13px;color:var(--muted);text-align:left;white-space:normal}
+td.need{white-space:nowrap;width:1%}
+@media (min-width:821px){td.lot{max-width:300px}}
+.thc{display:inline-flex;align-items:center;gap:6px}th.n .thc{flex-direction:row-reverse}
+.csort{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:none;color:var(--muted);font-size:11px;line-height:1;cursor:pointer;flex:none}
+.csort svg{width:14px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.csort:hover{background:var(--panel2);color:var(--ink)}.csort.on{color:var(--ink);background:var(--yellow-soft)}
+
+/* map */
+.lmseg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
+.lmseg button{border:0;background:var(--panel);color:inherit;font:inherit;font-size:14px;padding:6px 14px;min-height:34px;cursor:pointer}
+.lmseg button.on{background:var(--ink);color:var(--bg)}
+.mapwrap{position:relative;isolation:isolate;z-index:0;height:max(440px,calc(100vh - 230px));border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+#lotmap{position:absolute;inset:0;background:var(--panel)}
+.mapbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;margin-bottom:6px}
+.mapbar .lg{display:inline-flex;gap:10px;flex-wrap:wrap}.mapbar .lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.town{font:600 11px/1 system-ui,sans-serif;color:var(--muted,#667);white-space:nowrap;text-shadow:0 0 3px var(--panel),0 0 3px var(--panel);pointer-events:none}
+.leaflet-container{font:inherit}.leaflet-tooltip{font-size:12px}
+
+.hstar{margin-top:16px}.stable{width:100%;border-collapse:collapse;font-size:14px}
+.stable th{text-align:left;font-weight:600;font-size:12px;color:var(--muted);padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.stable td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}.stable .n{text-align:right;white-space:nowrap}
+.stable td small{display:block;color:var(--muted);font-size:12px}.stable tbody tr{cursor:pointer}.stable tbody tr:hover,.stable tbody tr.sel{background:var(--panel2)}.stable tbody tr.sel td:first-child{box-shadow:inset 3px 0 var(--yellow)}
+.stable tbody tr:focus-visible{outline:2px solid var(--yellow);outline-offset:-2px}
+.gchip{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:5px;color:#fff;font-weight:700;font-size:13px}
+.gchip.gA{background:#1f9d55}.gchip.gB{background:#2b6cb0}.gchip.gC{background:#d69e2e}.gchip.gD{background:#c53030}
+.hstar .scroll{overflow-x:auto}.stable{min-width:640px}
+
+/* phone: panel leaves a strip of the list showing (tap it to close), a big Close bar at the bottom, swipe right to close */
+.dscrim,.dclose{display:none}
+@media(max-width:700px){
+ .drawer{width:calc(100% - 36px);transition:transform .22s ease}
+ .dscrim{position:fixed;inset:0;background:rgba(15,20,26,.45);z-index:19}
+ .dscrim.on{display:block}
+ .drawer-b{min-height:0;flex:1}
+ .dclose{display:block;flex:none;margin:0;border:0;border-top:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 16px/1 inherit;min-height:52px;padding:0 16px calc(env(safe-area-inset-bottom,0px));cursor:pointer}
+ .dclose:active{background:var(--panel2)}
+}
+
+.stable .hcol0{width:34px;padding:0 0 0 4px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.shandle{display:grid;place-items:center;width:30px;height:36px;border:0;background:none;color:var(--muted);cursor:grab;border-radius:5px;touch-action:none;opacity:.55}
+.shandle svg{width:10px;height:16px;fill:currentColor}.stable tr:hover .shandle,.shandle:focus-visible{opacity:1}.shandle:hover{background:var(--panel2)}
+.stable tr.dragging{background:var(--panel2);box-shadow:0 4px 14px rgba(0,0,0,.15);position:relative;z-index:2}.stable tr.dragging .shandle{cursor:grabbing;opacity:1}
+
+.sttabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 6px;overflow-x:auto}
+.sttab{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:8px 12px 10px;min-height:40px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.sttab span{font-weight:400;margin-left:2px}.sttab.on{color:var(--ink);border-bottom-color:var(--yellow)}.sttab:hover{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <div class="brand"><div class="mark">B</div><h1>Lot Pipeline</h1></div>
+    <div class="nav" id="homeNav"><button id="homeBtn" class="homebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>Dashboard</button></div>
+    <div class="nav" id="views"></div>
+    <div class="sub">Deals</div>
+    <div class="nav" id="deals"></div>
+    <div class="side-foot">
+      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a>
+      <p>★ and ✕ marks are saved for everyone, and doublewide marks go to column A of the sheet, so the morning search moves ✕ lots to Passed.</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main>
+    <button class="btn menu" id="menu" aria-label="Open views">☰ Views</button>
+    <div class="top">
+      <h2 id="title">Lot pipeline</h2>
+      <div class="meta" id="meta">Loading the lot sheet…</div>
+      <div class="tabs" id="tabs" role="tablist">
+        <button data-p="dw" class="on" role="tab">Doublewide<span class="n" id="n-dw"></span></button>
+        <button data-p="sb" role="tab">Site-built<span class="n" id="n-sb"></span></button>
+        <button data-p="dev" role="tab">Developments<span class="n" id="n-dev"></span></button>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <details class="assume" id="sbAssume" hidden>
+        <summary>Site-built assumptions: <span id="sbSummary"></span></summary>
+        <div class="agrid" id="sbInputs"></div>
+        <p class="note" style="margin:10px 0 0">$110 per sq ft is the all-in build norm, site work included (Dec 2, 2026). Interest is a placeholder until you set it. Changes stay in this browser only.</p>
+      </details>
+      <details class="assume" id="rbAssume" hidden>
+        <summary>Rental assumptions: <span id="rbSummary"></span></summary>
+        <div id="rbBody"></div>
+        <p class="note" style="margin:10px 0 0">The loan is the whole all-in cost, and the home must appraise for the loan ÷ the loan-to-value. Loan and running costs are Allen's inputs from the Rental Market Study. Changes stay in this browser only.</p>
+      </details>
+      <div class="ctl" id="ctl">
+        <input type="search" id="q" placeholder="Search address, city, subdivision, MLS #" aria-label="Search lots">
+        <select id="county" aria-label="County"><option value="">All counties</option></select>
+        <select id="sort" aria-label="Sort"></select>
+        <div class="lmseg" role="group" aria-label="View as"><button type="button" data-lm="list" class="on">List</button><button type="button" data-lm="map">Map</button></div>
+      </div>
+    </div>
+    <div class="body" id="body"></div>
+    <section class="dealview" id="dealview" aria-live="polite"></section>
+    <section class="homeview" id="homeview"></section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="dscrim" id="dscrim" aria-hidden="true"></div><div class="drawer" id="drawer" aria-hidden="true"><div class="drawer-h"><b>Lot details</b><button class="nx" id="prev" aria-label="Previous lot">▲</button><button class="nx" id="next" aria-label="Next lot">▼</button><span class="dmk"><button class="mkb y" id="dmk-y" data-dmk="y" aria-pressed="false" title="Favorite (y)" aria-label="Favorite">★</button><button class="mkb x" id="dmk-x" data-dmk="x" aria-pressed="false" title="Pass (x)" aria-label="Pass">✕</button></span><button class="x" id="close" aria-label="Close">×</button></div><div class="drawer-b" id="det"></div><button class="dclose" id="dclose" type="button">Close</button></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const money=v=>v==null||isNaN(v)?'—':(v<0?'−$':'$')+Math.round(Math.abs(v)).toLocaleString('en-US');
+const pct=v=>v==null?'—':(Math.round(v*1000)/10)+'%';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const listAddr=a=>String(a||'').replace(/,\s*TN\b\.?\s*(\d{5})?\s*$/i,'');
+const safe=u=>/^https?:\/\//i.test(u||'')?u:null;
+const load=(k,d)=>{try{return Object.assign({},d,JSON.parse(localStorage.getItem(k)||'{}'))}catch(e){return {...d}}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let COMPS={},SBCOMPS={},RENTS={},ALL=[],DEALS=[],META={},product='dw',view='all',county='',sel=null;
+const SBD={sqft:1452,psf:110,site:0,cont:10,interest:7000,sell:6,profit:50000,maxPrice:60000};
+const DEVD={acres:20,price:600000,util:'septic',usable:75,lpa:'',dev:22500,landTarget:15000,landMax:20000};
+let SB=load('lp-sb2',SBD);if(SB.profit===20000){SB.profit=50000;try{localStorage.setItem('lp-sb2',JSON.stringify(SB))}catch(e){}}
+let DEV=load('lp-dev',DEVD),MARKS=load('lp-marks',{});
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)};
+const mkBtns=l=>`<td class="mk"><button class="mkb y" data-mk="y" aria-pressed="${l.m==='y'}" title="Favorite (y)" aria-label="Favorite">★</button><button class="mkb x" data-mk="x" aria-pressed="${l.m==='x'}" title="Pass (x)" aria-label="Pass">✕</button></td>`;
+// ★ / ✕ marks are kept apart for doublewide and site-built: a lot can be a doublewide pass and a site-built favorite.
+// Doublewide marks start from the sheet's y / x and this browser's earlier marks.
+const MK=(()=>{try{const x=JSON.parse(localStorage.getItem('lp-marks2')||'null');if(x&&x.dw&&x.sb)return x}catch(e){}return {dw:{...MARKS},sb:{}}})();
+const mkFor=()=>product==='sb'?'sb':'dw';
+function applyMarks(){const t=mkFor();ALL.forEach(l=>{if(l.m0===undefined)l.m0=l.src==='passed'?'x':(l.m||'');l.m=t==='sb'?(l.a in MK.sb?MK.sb[l.a]:(l.sbPass?'x':'')):(l.a in MK.dw?MK.dw[l.a]:l.m0)})}
+function setMark(l,m){if(l.m===m)m='';l.m=m;MK[mkFor()][l.a]=m;save('lp-marks2',MK);mkSaveDB();if(mkFor()==='dw'&&l.src==='lots')mkToSheet([[l.a,m]],false);renderTop();renderNav();renderBody();if(HOME)renderHome();if(sel===l)openLot(l);toast(m==='y'?'Favorite':m==='x'?'Archived. It\'s in Archived lots.':'Mark cleared')}
+// Why a lot carries the red flag, in plain words (shown when you point at the flag).
+const flagWhy=l=>{const r=[];const m=String(l.mhs||'');if(mhsFlag(l)&&!/hoa/i.test(m)||/hoa/i.test(m)&&/restrict|check|verify/i.test(m))r.push(/unknown|check|verify/i.test(m)?'Deed restrictions not checked yet':'Deed restrictions may not allow a doublewide');
+  if(l.hoa==='Yes'||/hoa/i.test(l.mhs||''))r.push('Has an HOA');if(/low confidence|thin/i.test(l.cm||''))r.push('Few comps, so the profit estimate is shaky');
+  return (r.length?r.join(' · '):'Check before offering')+(mhsFlag(l)&&l.mhs?` (sheet: ${l.mhs})`:'')};
+const mhsFlag=l=>{const m=String(l.mhs||'');return /verify|check|hoa/i.test(m)||(/restrict/i.test(m)&&!/^\s*unrestricted/i.test(m))};
+const flagged=l=>mhsFlag(l)||l.hoa==='Yes'||/low confidence|thin/i.test(l.cm||'');
+const boost=ac=>ac>=3?1.15:ac>=2?1.10:ac>=1?1.05:1;
+// Grades by projected profit per lot (cutoffs match the Assumptions tab of Comps - Site-built).
+const GRADE={A:50000,B:35000,C:25000};
+const gradeOf=p=>p==null||isNaN(p)?null:p>=GRADE.A?'A':p>=GRADE.B?'B':p>=GRADE.C?'C':'D';
+const gradePill=(g,why)=>g?`<span class="grade g${g}" title="${esc(why||'')}">${g}</span>`:'<span class="dim" title="No comps yet">—</span>';
+// Site-built profit from the area's site-built comps: plan sale price (median of the best-selling size) less every cost.
+// Which comps tab a lot falls in: its sheet tab, else its city tab, else its county tab.
+const CITYTABS=['Sparta','Lafayette','Westmoreland','Hartsville'];
+function areaTab(l){const T=SBCOMPS.tabs||{};if(l.tab&&T[l.tab])return l.tab;
+  const city=CITYTABS.find(c=>new RegExp(',\\s*'+c+'\\b','i').test(l.a||''));if(city&&T[city+', TN'])return city+', TN';
+  const ct=l.c?String(l.c).replace(/\s*county$/i,'')+' County, TN':null;return ct&&T[ct]?ct:(l.tab&&l.tab!=='no comps'?l.tab:ct)}
+// Average sale price of a site-built home the size in Site-built assumptions, in this lot's area: the average of sold
+// comps within 200 sq ft of that size (leaving out 10+ acre sales), or, with fewer than 2, the area's average $/sq ft × that size.
+// Site-built demand for a lot's area, from the site-built comps: months of supply = homes for sale now ÷ sales per month
+// (6-month sales). Hot at 3 months or less, Balanced up to 6, Slow above 6; under 5 sales is Thin data.
+function sbDemand(l){const t=(SBCOMPS.tabs||{})[areaTab(l)],c=t&&t.comps;if(!c)return null;
+  const sold=(c.sold||[]).filter(x=>!/^12-mo/i.test(String(x.note||''))).length,act=c.n_active||0,capped=(c.sold||[]).length>=50;
+  if(sold<5)return {label:'Thin data',why:`Only ${sold} site-built sale${sold===1?'':'s'} in 6 months, ${act} for sale now`};
+  const mos=act/(sold/6),label=mos<=3?'Hot':mos<=6?'Balanced':'Slow';
+  return {label,mos,why:`${mos.toFixed(1)} months of supply: ${act} for sale now, ${sold}${capped?'+':''} sold in 6 months${capped?' (the sheet holds 50 sales, so the real number may be higher)':''}`}}
+function avgSale(l){const t=(SBCOMPS.tabs||{})[areaTab(l)],c=t&&t.comps;if(!c||!(c.sold||[]).length)return null;
+  const s=c.sold.filter(x=>x.price&&x.sqft&&!(x.ac>=10)),near=s.filter(x=>Math.abs(x.sqft-SB.sqft)<=200);
+  if(near.length>=2)return {price:near.reduce((a,x)=>a+x.price,0)/near.length,how:`Average of ${near.length} site-built sales from ${(SB.sqft-200).toLocaleString()} to ${(SB.sqft+200).toLocaleString()} sq ft, ${areaTab(l)}`};
+  const ps=s.filter(x=>x.psf);if(!ps.length)return null;const psf=ps.reduce((a,x)=>a+x.psf,0)/ps.length;
+  return {price:psf*SB.sqft,how:`Area average $${Math.round(psf)}/sq ft × ${SB.sqft.toLocaleString()} sq ft (fewer than 2 sales near that size), ${areaTab(l)}`}}
+function sbProfit(l){const a=SBCOMPS.tabs&&SBCOMPS.tabs[areaTab(l)];if(!a||!a.plan)return null;
+  const sq=a.sqft||SB.sqft,house=sq*SB.psf,cont=(house+SB.site)*SB.cont/100;
+  return {sale:a.plan,sqft:sq,size:a.size,n:a.n,sold:a.sold,fallback:a.fallback,profit:a.plan-(l.p||0)-house-SB.site-cont-SB.interest-a.plan*SB.sell/100}}
+const dwGrade=l=>gradeOf(l.pr),sbGrade=l=>{const r=sbProfit(l);return r?gradeOf(r.profit):null};
+// ---- Rental check: does the rent cover the loan? DSCR = yearly rent after costs ÷ yearly loan payments.
+// Rental assumptions, separate from the build-to-sell ones: what a rental home is built like, plus loan and running costs.
+// Loan and running costs default to Allen's inputs on the Rental Market Study (Dec 2, 2026). The refinance loan is the whole
+// all-in cost at 70% of appraised value, so the home must appraise for all-in ÷ 0.70.
+const LOAND={rate:7.95,years:30,ltv:70,vac:5,maint:8,mgmt:0,taxins:3300,ap:1.2};
+const RBD={sb:{sqft:1272,psf:110,site:0,cont:10,interest:7000,...LOAND},dw:{sqft:1564,home:61000,setup:10000,inf:30000,interest:7000,...LOAND}};
+let RB=(()=>{try{const x=JSON.parse(localStorage.getItem('lp-rent3')||'{}');return {sb:{...RBD.sb,...(x.sb||{})},dw:{...RBD.dw,...(x.dw||{})}}}catch(e){return {sb:{...RBD.sb},dw:{...RBD.dw}}}})(),RENT;
+function applyRB(){RENT={};for(const t of ['sb','dw']){const b=RB[t];RENT[t]={ltc:1,ltv:b.ltv/100,rate:b.rate/100,years:b.years,ap:b.ap,pass:1,vac:b.vac/100,mgmt:b.mgmt/100,maint:b.maint/100,fixed:b.taxins}}}
+applyRB();
+// All-in cost of the rental site-built home on this lot.
+const rbCost=l=>{const b=RB.sb,house=b.sqft*b.psf,cont=(house+b.site)*b.cont/100;return (l.p||0)+house+b.site+cont+b.interest};
+// All-in cost of the rental doublewide on this lot.
+const rbCostDW=l=>{const b=RB.dw;return (l.p||0)+b.home+b.setup+b.inf+b.interest};
+const rentTypeKey=t=>t==='sb'?'sb':'mh';
+// The area's rent for a home of this type and size, from the Rental Market Study: its estimated rent for a 1,272 sq ft
+// site-built or a 1,564 sq ft doublewide, scaled to this home's size the same way the study does (rent grows with sq ft^0.584).
+function areaRent(l,type,sqft){const T=RENTS.tabs||{},tab=T[l.tab]?l.tab:areaTab(l),a=T[tab];if(!a||!a[type])return null;
+  const base=(RENTS.basis||{})[type]||(type==='sb'?1272:1564),e=RENTS.elasticity||.584;
+  return {rent:a[type]*Math.pow(sqft/base,e),how:`${a.n} qualifying 3/2 rental${a.n===1?'':'s'}, scaled to ${Math.round(sqft).toLocaleString()} sq ft`,tab,thin:a.n<3}}
+function rentalCheck(l,type){
+  const sp=type==='sb'?sbProfit(l):null;
+  const cost=type==='sb'?rbCost(l):rbCostDW(l),sqft=RB[type].sqft;
+  if(!cost||!sqft)return null;
+  const o=RENT[type],r=o.rate/12,n=o.years*12,loan=cost*o.ltc,debt=loan*r/(1-Math.pow(1+r,-n))*12;
+  const opPct=o.vac+o.mgmt+o.maint,need=(debt*o.ap+o.fixed)/(1-opPct)/12,needPass=(debt*o.pass+o.fixed)/(1-opPct)/12,ar=areaRent(l,type,sqft);
+  // Appraisal check: area comps value for this home (doublewide: area median sold; site-built: plan sale price) vs what's needed.
+  const apNeed=loan/o.ltv,value=type==='sb'?(sp&&sp.sqft?sp.sale/sp.sqft*RB.sb.sqft:null):(l.sale||null),apOK=value==null?null:value>=apNeed;
+  const out={cost,sqft,loan,debt,need,needPass,apNeed,value,apOK};if(!ar)return out;
+  const noi=ar.rent*12*(1-opPct)-o.fixed,dscr=noi/debt;
+  if(type==='sb'){
+    // Site-built rentals use the 1% rule: monthly rent ÷ all-in cost. 1% or more passes, 0.9% to 0.99% is Close.
+    const pct=ar.rent/cost*100,res=apOK===false?'Fail':pct>=1?'Pass':pct>=.9?'Close':'Fail';
+    return {...out,rent:ar.rent,how:ar.how,tab:ar.tab,thin:ar.thin,noi,dscr,pct,res,buildFor:sbBuildFor(l,ar.rent),
+      why:apOK===false&&pct>=.9?'Won\'t appraise':pct<.9?'Under 0.9% of cost':pct<1?'Just under 1% of cost':''}}
+  const res=dscr<o.pass||apOK===false?'Fail':dscr>=o.ap?'A+':'Pass';
+  return {...out,rent:ar.rent,how:ar.how,tab:ar.tab,thin:ar.thin,noi,dscr,res,why:apOK===false&&dscr>=o.pass?'Won\'t appraise':dscr<o.pass?'Rent doesn\'t cover the loan':''}}
+// What the site-built rental would have to be built for to pass the 1% rule: all-in cost can be at most 100 × the monthly rent.
+// "Build" is everything but the lot: house, site work, contingency and construction interest.
+function sbBuildFor(l,rent){const b=RB.sb,maxAll=rent*100,build=maxAll-(l.p||0),house=(build-b.interest)/(1+b.cont/100)-b.site;
+  return {maxAll,build,psf:house>0?house/b.sqft:0}}
+const rentPill=c=>c&&c.res?`<span class="rres r${c.res==='A+'?'ap':c.res.toLowerCase()}" title="${c.pct!=null?'Rent is '+(Math.floor(c.pct*100)/100).toFixed(2)+'% of all-in cost':'DSCR '+c.dscr.toFixed(2)}${c.apOK===false?' · won\'t appraise':c.apOK==null?' · appraisal not checked':''}">${c.res}</span>`:'<span class="dim" title="No rent comps yet">—</span>';
+// Rentometer's numbers for this lot's area (from the Rental Market Study's Rentometer tab). Reference only: Rentometer can't
+// screen out Section 8 listings, parks or single-wides, so these never feed the rent used above. If the tab ever splits
+// doublewide and site-built results (areas_dw / areas_sb), each tab shows its own; until then both show the area's houses.
+function rentometerHTML(l,type,c){const R=RENTS.rentometer;if(!R)return '';const A=R['areas_'+type]||R.areas||{},tab=areaTab(l),r=A[tab];
+  const head=`<div class="dsec" style="margin-top:10px">Rentometer · ${esc(tab||'this area')}</div>`;
+  if(!r)return head+'<div class="note">No Rentometer search for this area.</div>';
+  const link=safe(r.url)?` <a href="${esc(r.url)}" target="_blank" rel="noopener">Open ↗</a>`:'';
+  if(!r.n)return head+`<div class="note">${esc(r.note||'No Rentometer comps.')} Searched ${esc(r.search)}, ${esc(r.radius)}.${link}</div>`;
+  const vs=c&&c.rent?` · ${r.median>=c.rent?'$'+Math.round(r.median-c.rent).toLocaleString()+' above':'$'+Math.round(c.rent-r.median).toLocaleString()+' below'} our projected rent`:'';
+  return head+`<div class="kv"><div>Median rent</div><div><b>${money(r.median)}/mo</b>${vs}</div><div>Average</div><div>${money(r.avg)}/mo</div><div>Middle half</div><div>${money(r.p25)} – ${money(r.p75)}</div><div>Low – high</div><div>${money(r.low)} – ${money(r.high)}</div><div>Comps</div><div>${r.n} within ${esc(r.radius)} of ${esc(r.search)}</div></div>
+   <div class="note">${R['areas_'+type]?'':'3-bed houses of any kind; Rentometer doesn\'t split doublewide and site-built. '}Reference only: it can't screen out Section 8, parks or single-wides. ${esc(r.note||'')}${link}</div>`}
+function rentalHTML(l,type){const c=rentalCheck(l,type),R=RENT[type];if(!c)return '';
+  return `<div class="sec">As a rental</div><div class="rentbox">${c.res?`<div class="rtop">${rentPill(c)}<div><b>${c.pct!=null?'Rent is '+(Math.floor(c.pct*100)/100).toFixed(2)+'% of cost':'DSCR '+c.dscr.toFixed(2)}${c.why?' · '+c.why:''}</b><small>Rent ${money(c.rent)}/mo (${esc(c.how)}, ${esc(c.tab)})${c.thin?' · thin sample':''}</small></div></div>`:`<div class="rtop"><span class="rres">—</span><div><b>No rent comps yet</b><small>The rental study found no qualifying rentals in ${esc(areaTab(l)||'this area')}.</small></div></div>`}
+   <div class="kv"><div>Projected rent</div><div>${c.rent?`<b>${money(c.rent)}/mo</b> · ${money(c.rent*12)}/yr`:'<span class="dim">No rent comps for this area</span>'}</div>
+    <div>All-in cost = loan (${+(R.rate*100).toFixed(2)}%, ${R.years} yr${type==='dw'?`, ${RB.dw.sqft.toLocaleString()} sq ft home`:`, ${RB.sb.sqft.toLocaleString()} sq ft home`})</div><div>${money(c.loan)}</div>
+    <div>Must appraise for (loan ÷ ${R.ltv.toFixed(2)})</div><div><b>${money(c.apNeed)}</b></div>
+    <div>Comps say it's worth</div><div>${c.value?`${money(c.value)} <span class="pill ${c.apOK?'pass':'fail'}">${c.apOK?'Appraises':'Short '+money(c.apNeed-c.value)}</span>`:'<span class="dim">No sales comps yet</span>'}</div><div>Loan payments per year</div><div>${money(c.debt)}</div>${c.res?`<div>Rent after costs per year</div><div>${money(c.noi)}</div>`:''}${type==='sb'?`${c.res?`<div>DSCR (for reference)</div><div>${c.dscr.toFixed(2)}</div>`:''}<div>Rent needed to pass (1% of cost)</div><div><b>${money(c.cost/100)}/mo</b></div><div>Rent needed for close (0.9%)</div><div>${money(c.cost*.009)}/mo</div>
+    ${c.buildFor?`<div>Needs to be built for</div><div><b>${c.buildFor.build>0?money(c.buildFor.build):'Can\'t work at this lot price'}</b>${c.buildFor.build>0?(()=>{const now=c.cost-(l.p||0),d=now-c.buildFor.build;return ` · ${d>0?money(d)+' less than now':money(-d)+' of room'}`})():''}</div>${c.buildFor.build>0?`<div class="kvnote">To pass the 1% rule at ${money(c.rent)}/mo rent: all-in ${money(c.buildFor.maxAll)}, less the ${money(l.p)} lot. That's about $${Math.round(c.buildFor.psf)}/sq ft for a ${RB.sb.sqft.toLocaleString()} sq ft home${RB.sb.cont?`, plus ${RB.sb.cont}% contingency`:''}${RB.sb.interest?` and ${money(RB.sb.interest)} interest`:''}.</div>`:''}`:''}`
+    :`<div>Rent needed to pass (${R.pass.toFixed(2)})</div><div><b>${money(c.needPass)}/mo</b></div><div>Rent needed for A+ (${R.ap.toFixed(2)})</div><div><b>${money(c.need)}/mo</b></div>`}</div>${rentometerHTML(l,type,c)}</div>`}
+function sbCalc(l){const house=SB.sqft*SB.psf,cont=(house+SB.site)*SB.cont/100,cost=(l.p||0)+house+SB.site+cont+SB.interest;
+  return {house,cont,cost,need:(cost+SB.profit)/(1-SB.sell/100)}}
+const SRC={lots:'On the doublewide list',dropped:'Dropped for doublewides',dekalb:'DeKalb, paused for doublewides',passed:'Passed on the doublewide list'};
+const POOL={dw:()=>ALL.filter(l=>l.src==='lots'||l.src==='passed'),sb:()=>ALL.filter(l=>(l.p??1e9)<=SB.maxPrice&&(l.ac??0)>=.25)};
+const VIEWS={
+ dw:[['all','All lots',l=>l.m!=='x'],['fav','Favorites',l=>l.m==='y'],['x','Archived lots',l=>l.m==='x']],
+ sb:[['all','All lots',l=>l.m!=='x'],['fav','Favorites',l=>l.m==='y'],['x','Archived lots',l=>l.m==='x']],
+ dev:[['all','All lots',()=>true],['fav','Favorites',()=>false],['x','Archived lots',()=>false]]};
+const SORTS={dw:[['pr','Sort: profit'],['grade','Sort: grade'],['dscr','Sort: highest rental DSCR'],['adj','Sort: demand-adjusted'],['mg','Sort: margin'],['p','Sort: lowest price'],['cty','Sort: county A–Z'],['fs','Sort: newest']],
+ sb:[['score','Sort: best value (bigger lots first)'],['grade','Sort: grade'],['dscr','Sort: highest rental DSCR'],['need','Sort: lowest sale price needed'],['ppa','Sort: lowest price per acre'],['ac','Sort: most acres'],['p','Sort: lowest price'],['cty','Sort: county A–Z']],dev:[]};
+// Deal emblems for the side rail: a UC seal for under contract, a page with an arrow for an offer that's out.
+const EMBLEM={
+ contract:'<svg class="em uc" viewBox="0 0 28 28" role="img" aria-label="Under contract"><title>Under contract</title><circle cx="14" cy="14" r="12.5"/><text x="14" y="18.2" text-anchor="middle">UC</text></svg>',
+ counter:'<svg class="em ct" viewBox="0 0 28 28" role="img" aria-label="Counter offer"><title>Counter offer</title><circle cx="14" cy="14" r="12.5"/><path d="M8 11h11m-3-3 3 3-3 3M20 17H9m3-3-3 3 3 3"/></svg>',
+ offer:'<svg class="em of" viewBox="0 0 28 28" role="img" aria-label="Offer out"><title>Offer out</title><path class="pg" d="M4 3.5h9l4.5 4.5V24.5H4z"/><path class="fold" d="M13 3.5V8h4.5"/><path class="ln" d="M7 12.5h6.5M7 16h4"/><path class="arh" d="M11.5 20.5h13.5"/><path class="ar" d="M11.5 20.5h13.5m-3.5-3.5 3.5 3.5-3.5 3.5"/></svg>'};
+const demPill=d=>{if(!d)return'';const c=/^hot/i.test(d)?'hot':/slow/i.test(d)?'slow':/thin|no comps/i.test(d)?'thin':'';return `<span class="pill ${c}">${esc(d)}</span>`};
+// Column sorting: click a column's sort icon once for lowest to highest, again for highest to lowest.
+// Blank values always go to the bottom. Picking from the Sort menu turns column sorting off.
+let CS=null;
+const DEMRANK=d=>{d=String(d||'');return /^hot/i.test(d)?1:/balanced/i.test(d)?2:/slow/i.test(d)?3:/thin/i.test(d)?4:null};
+const COLK={lot:l=>String(l.a||'').toLowerCase(),county:l=>l.c?String(l.c).toLowerCase():null,ac:l=>l.ac??null,p:l=>l.p??null,
+  dem:l=>DEMRANK(product==='sb'?sbDemand(l)?.label:l.dem),
+  grade:l=>(product==='sb'?sbProfit(l)?.profit:l.pr)??null,
+  rental:l=>{const c=rentalCheck(l,product==='sb'?'sb':'dw');return c?(product==='sb'?c.pct:c.dscr)??null:null},
+  pr:l=>l.pr??null,mg:l=>l.mg??null,cost:l=>sbCalc(l).cost,need:l=>sbCalc(l).need,avg:l=>avgSale(l)?.price??null};
+const csIcon=k=>{const on=CS&&CS.k===k;return `<button class="csort${on?' on':''}" data-cs="${k}" aria-label="Sort ${on&&CS.dir>0?'highest to lowest':'lowest to highest'}" title="${on?(CS.dir>0?'Lowest to highest · click for highest first':'Highest to lowest · click for lowest first'):'Sort lowest to highest'}">${on?(CS.dir>0?'▲':'▼'):'<svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 1.5h14M3.5 6h9M6 10.5h4"/></svg>'}</button>`};
+const th=(k,label,cls='',extra='')=>`<th class="${cls}"${extra}><span class="thc">${label}${csIcon(k)}</span></th>`;
+function list(){
+  if(product==='dev')return[];
+  const q=$('#q').value.trim().toLowerCase(),f=(VIEWS[product].find(v=>v[0]===view)||VIEWS[product][0])[2],s=$('#sort').value;
+  const key={dscr:l=>{const c=rentalCheck(l,product==='sb'?'sb':'dw');return c&&c.dscr!=null?c.dscr:-1e9},grade:l=>{const p=product==='sb'?sbProfit(l)?.profit:l.pr;return p??-1e9},pr:l=>l.pr??-1e9,adj:l=>l.adj??-1e9,mg:l=>l.mg??-1e9,p:l=>-(l.p??1e9),fs:l=>Date.parse(l.fs||0)||0,
+    score:l=>-(sbCalc(l).need/boost(l.ac||0)),cty:l=>0,need:l=>-sbCalc(l).need,ppa:l=>-((l.p||0)/(l.ac||1)),ac:l=>l.ac||0}[s]||(l=>0);
+  const L=POOL[product]().filter(l=>f(l)&&(!county||l.c===county)&&(!q||[l.a,l.sub,l.mls,l.c,l.off].join(' ').toLowerCase().includes(q))&&(!AREA||inArea(l)));
+  if(CS&&COLK[CS.k]){const g=COLK[CS.k],v=new Map(L.map(l=>[l,g(l)]));return L.sort((a,b)=>{const x=v.get(a),y=v.get(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*CS.dir})}
+  return L.sort((a,b)=>s==='cty'?String(a.c||'').localeCompare(String(b.c||''))||((b.pr??0)-(a.pr??0)):key(b)-key(a));
+}
+function renderNav(){
+  const pool=product==='dev'?[]:POOL[product]();
+  $('#homeBtn').classList.toggle('on',HOME);{const nm=Object.values(INBOX).filter(x=>x&&x.status==='open').length;$('#homeBtn').innerHTML=HOMEICON+'Dashboard'+(nm?`<span class="count new">${nm} new</span>`:'')}
+  $('#views').innerHTML=VIEWS[product].map(([k,n,f])=>`<button data-v="${k}" class="${view===k&&!DEALKEY&&!HOME?'on':''}">${n}<span class="count">${pool.filter(f).length}</span></button>`).join('');
+  const cs=[...new Set(pool.map(l=>l.c).filter(Boolean))].sort();
+  if(!cs.includes(county))county='';
+  $('#county').innerHTML=`<option value="">All counties</option>`+cs.map(c=>`<option${county===c?' selected':''}>${esc(c)}</option>`).join('');
+  // Deals in play, each with an emblem for where it stands. Closed and removed deals leave the side rail.
+  const L=allDeals(),open=L.filter(d=>!d.gone),nClosed=L.filter(d=>d.closed).length;
+  $('#deals').innerHTML=open.map(d=>`<button class="deal${DEALKEY===d.key?' on':''}" data-deal="${esc(d.key)}"><span class="dn"><span>${esc(d.name)}</span>${d.sub?`<small>${esc(d.sub)}</small>`:''}</span>${EMBLEM[d.st]||''}</button>`).join('')
+   +(open.length?'':'<div class="none">No open deals.</div>')+(nClosed?`<div class="none">${nClosed} closed deal${nClosed===1?'':'s'} are off this list (see the Deal Tracker).</div>`:'');
+  {const mkOf=(p,l)=>p==='sb'?(l.a in MK.sb?MK.sb[l.a]:(l.sbPass?'x':'')):(l.a in MK.dw?MK.dw[l.a]:l.m0);$('#n-dw').textContent=POOL.dw().filter(l=>mkOf('dw',l)!=='x').length;$('#n-sb').textContent=POOL.sb().filter(l=>mkOf('sb',l)!=='x').length;}$('#n-dev').textContent='0';
+}
+function renderTop(){
+  const tiles=$('#tiles');
+  if(product==='dw'){
+    const L=POOL.dw().filter(l=>l.m!=='x'),wp=L.filter(l=>l.pr!=null),best=wp.reduce((a,b)=>!a||b.pr>a.pr?b:a,null);
+    $('#title').textContent=`${L.length} doublewide lots, ${wp.filter(l=>l.pr>=50000).length} over $50k profit`;
+    tiles.innerHTML=`<div class="tile key"><span>Top profit</span><b>${money(best?.pr)}</b><small>${esc(best?.a.split(',')[0]||'')}</small></div>
+     <div class="tile"><span>Favorites</span><b>${L.filter(l=>l.m==='y').length}</b><small>Marked y in the sheet</small></div>
+     <div class="tile"><span>Hot areas</span><b>${L.filter(l=>/^hot/i.test(l.dem||'')).length}</b><small>Few listings, recent sales</small></div>
+     <div class="tile"><span>No comps yet</span><b>${L.filter(l=>l.pr==null).length}</b><small>Need sold comps first</small></div>`;
+  }else if(product==='sb'){
+    const L=POOL.sb(),cheap=L.reduce((a,b)=>!a||sbCalc(b).need<sbCalc(a).need?b:a,null);
+    $('#title').textContent=`${L.length} lots could take a site-built home`;
+    tiles.innerHTML=`<div class="tile key"><span>Lowest sale price needed</span><b>${money(cheap&&sbCalc(cheap).need)}</b><small>${esc(cheap?.a.split(',')[0]||'')}</small></div>
+     <div class="tile"><span>Site-built only</span><b>${L.filter(l=>l.src!=='lots').length}</b><small>Ruled out for doublewides</small></div>
+     <div class="tile"><span>1 acre or more</span><b>${L.filter(l=>l.ac>=1).length}</b><small>Ranked higher</small></div>
+     <div class="tile"><span>Site-built comps</span><b>${Object.values(SBCOMPS.tabs||{}).filter(t=>t.plan).length} areas</b><small>${SBCOMPS.pulled?'Pulled '+esc(SBCOMPS.pulled):'Weekly comps add them'}</small></div>`;
+  }else{
+    $('#title').textContent='Development tracts: 5+ acres east of Davidson';
+    tiles.innerHTML=`<div class="tile key"><span>Rural target, all-in</span><b>$20k–$25k</b><small>Per finished lot</small></div>
+     <div class="tile"><span>Land per lot</span><b>$15k</b><small>Up to $20k with a flag</small></div>
+     <div class="tile"><span>Lots per acre</span><b>2.5 / 1</b><small>Sewer / septic</small></div>
+     <div class="tile"><span>Tracts found</span><b>0</b><small>Search not running yet</small></div>`;
+  }
+  $('#sbAssume').hidden=product!=='sb';$('#rbAssume').hidden=product==='dev';renderRBInputs();
+  $('#ctl').hidden=product==='dev';
+  {const cur=$('#sort').value;$('#sort').innerHTML=SORTS[product].map(([k,n])=>`<option value="${k}">${n}</option>`).join('');if(SORTS[product].some(x=>x[0]===cur))$('#sort').value=cur}
+  $('#meta').innerHTML=`<span>Snapshot <b>${esc(META.snap)}</b></span>${product==='dw'?`<span><b>${META.passed}</b> passed</span><span><b>${META.dropped}</b> dropped</span>`:''}`;
+}
+function renderRBInputs(){
+  const t=product==='sb'?'sb':'dw',b=RB[t],inp=(k,n)=>`<label>${n}<input type="number" inputmode="decimal" step="any" data-rt="${t}" data-rk="${k}" value="${b[k]}"></label>`;
+  const build=t==='sb'?[['sqft','Home size (sq ft)'],['psf','House cost per sq ft'],['site','Site & utilities'],['cont','Contingency %'],['interest','Construction interest']]
+    :[['sqft','Home size (sq ft)'],['home','Home cost'],['setup','Setup'],['inf','Infrastructure'],['interest','Construction interest']];
+  const loan=[['rate','Interest rate %'],['years','Loan years'],['ltv','Loan-to-value %'],['vac','Vacancy %'],['maint','Maintenance %'],['mgmt','Management %'],['taxins','Taxes + insurance per year'],['ap','A+ at DSCR of']];
+  $('#rbBody').innerHTML=`<div class="dsec" style="margin-top:10px">${t==='sb'?'Site-built':'Doublewide'} home built to rent</div><div class="agrid">${build.map(f=>inp(...f)).join('')}</div>
+   <div class="dsec" style="margin-top:12px">Loan and running costs for ${t==='sb'?'site-built':'doublewide'} rentals</div><div class="agrid">${loan.map(f=>inp(...f)).join('')}</div>`;
+  $('#rbSummary').textContent=(t==='sb'?`${b.sqft.toLocaleString()} sq ft × $${b.psf} + ${money(b.site)} site`:`${b.sqft.toLocaleString()} sq ft doublewide, ${money(b.home+b.setup+b.inf)} home, setup and infrastructure`)+` · ${b.rate}%, ${b.years} yr · appraise at ${b.ltv}% · A+ at ${b.ap}`;
+}
+function renderSBInputs(){
+  const f=[['sqft','Home size (sq ft)'],['psf','House cost per sq ft'],['site','Site & utilities'],['cont','Contingency %'],['interest','Interest'],['sell','Selling %'],['profit','Target profit'],['maxPrice','Max lot price']];
+  $('#sbInputs').innerHTML=f.map(([k,n])=>`<label>${n}<input type="number" inputmode="decimal" data-k="${k}" value="${SB[k]}"></label>`).join('');
+  $('#sbSummary').textContent=`${SB.sqft.toLocaleString()} sq ft × $${SB.psf} + ${money(SB.site)} site, ${SB.cont}% contingency, ${money(SB.profit)} profit`;
+}
+function renderBody(){
+  const b=$('#body');
+  if(product==='dev'){renderDev();return}
+  if(MAPMODE){renderMap();return}
+  const r=list();
+  const label=(VIEWS[product].find(v=>v[0]===view)||VIEWS[product][0])[1]+(county?' in '+county+' County':'');
+  let html=`<div class="count">${esc(label)}${AREA?' in the map area <button class="lnk" data-area="clear">clear</button>':''}: ${r.length} lot${r.length===1?'':'s'}<span class="keys"><kbd>↑</kbd><kbd>↓</kbd> next lot · <kbd>y</kbd> favorite · <kbd>x</kbd> pass · <kbd>Esc</kbd> close</span></div><div class="tablewrap"><table>`;
+  if(product==='dw'){
+    const max=Math.max(1,...POOL.dw().filter(l=>l.m!=='x').map(l=>l.pr||0));
+    html+=`<thead><tr><th></th>${th('lot','Lot')}${th('county','County')}${th('ac','Acres','n')}${th('p','Price','n')}${th('dem','Demand')}${th('grade','Grade','c')}${th('rental','Rental','c')}${th('pr','Profit','n')}${th('mg','Margin','n')}</tr></thead><tbody>`+
+    (r.length?r.map(l=>`<tr data-i="${ALL.indexOf(l)}" class="${sel===l?'on':''}${l.m==='x'?' passing':''}${l.m==='y'?' fav':''}">${mkBtns(l)}<td class="lot" title="${esc(l.a)}"><div class="addr">${flagged(l)?`<span class="flag" title="${esc(flagWhy(l))}" aria-label="${esc(flagWhy(l))}">⚑</span>`:''}${esc(listAddr(l.a))}<small>${l.m==='q'?'<span class="pill q">RealTracs lookup</span> ':''}${l.fs?'Seen '+esc(l.fs.slice(5)):''}</small></div></td>
+     <td>${esc(l.c||'—')}</td><td class="n">${l.ac??'—'}</td><td class="n">${money(l.p)}</td><td class="dm">${demPill(l.dem)}</td><td class="c">${gradePill(dwGrade(l),'Doublewide profit '+money(l.pr))}</td><td class="c">${rentPill(rentalCheck(l,'dw'))}</td>
+     <td class="n">${l.pr!=null?`<div class="profit"><b>${money(l.pr)}</b><div class="bar"><i style="width:${Math.max(2,l.pr/max*100)}%"></i></div></div>`:'<span class="dim">No comps</span>'}</td><td class="n mh">${pct(l.mg)}</td></tr>`).join(''):`<tr><td colspan="10"><div class="empty">No lots match.</div></td></tr>`);
+  }else{
+    const pool=POOL.sb(),needs=pool.map(l=>sbCalc(l).need),mx=Math.max(...needs),mn=Math.min(...needs);
+    html+=`<thead><tr><th></th>${th('lot','Lot')}${th('county','County')}${th('ac','Acres','n')}${th('p','Price','n')}${th('dem','Demand')}${th('grade','Grade','c')}${th('rental','Rental','c')}${th('cost','All-in cost','n')}${th('need','Must sell for','n')}${th('avg',`Avg sale price<small style="display:block;font-weight:500">${SB.sqft.toLocaleString()} sq ft</small>`,'n',` title="Average sale price of a ${SB.sqft.toLocaleString()} sq ft site-built home in the lot's area, from Site-built assumptions"`)}</tr></thead><tbody>`+
+    (r.length?r.map(l=>{const c=sbCalc(l);return `<tr data-i="${ALL.indexOf(l)}" class="${sel===l?'on':''}${l.m==='x'?' passing':''}${l.m==='y'?' fav':''}">${mkBtns(l)}<td class="lot" title="${esc(l.a)}"><div class="addr">${esc(listAddr(l.a))}<small>${l.src==='passed'?'<span class="pill">Passed for doublewide</span> ':l.src!=='lots'?'<span class="pill sb">Site-built only</span> ':''}${l.ac>=1?`<span class="pill pass">${l.ac>=3?'3+':l.ac>=2?'2+':'1+'} acres</span> `:''}</small></div></td>
+     <td>${esc(l.c||'—')}</td><td class="n">${l.ac??'—'}</td><td class="n">${money(l.p)}</td><td class="dm">${(()=>{const d=sbDemand(l);return d?demPill(d.label).replace('<span ',`<span title="${esc(d.why)}" `):''})()}</td><td class="c">${(()=>{const r=sbProfit(l);return gradePill(r&&gradeOf(r.profit),r?'Site-built profit '+money(r.profit):'')})()}</td><td class="c">${rentPill(rentalCheck(l,'sb'))}</td><td class="n mh">${money(c.cost)}</td>
+     <td class="n need"><b>${money(c.need)}</b></td>${(()=>{const a=avgSale(l);return `<td class="n" title="${a?esc(a.how):'No site-built comps here yet'}">${a?`<span class="${a.price>=c.need?'ok':'short'}">${money(a.price)}</span>`:'—'}</td>`})()}</tr>`}).join(''):`<tr><td colspan="11"><div class="empty">No lots match.</div></td></tr>`);
+  }
+  html+=`</tbody></table></div><p class="note" style="margin-top:16px">${product==='sb'?'"Must sell for" is the sale price that clears your target profit after every cost and 6% selling. Once site-built comps are in, each lot gets a real profit like the doublewides. ':''}Numbers are estimates, not appraisals. Also on the sheet: ${META.small} lots under ¼ acre.</p>`;
+  b.innerHTML=html;
+}
+function devOut(){
+  const lpa=+DEV.lpa||(DEV.util==='sewer'?2.5:1),lots=Math.floor(DEV.acres*DEV.usable/100*lpa),land=lots?DEV.price/lots:null,allin=land!=null?land+(+DEV.dev):null;
+  const v=land==null?['fail','No lots fit']:land<=DEV.landTarget?['pass','Passes']:land<=DEV.landMax?['flag','Passes with a flag']:['fail','Too expensive'];
+  const t=allin==null?'':allin<=25000?'<span class="pill pass">Within $20k–$25k all-in</span>':`<span class="pill fail">${money(allin-25000)} over the $25k all-in target</span>`;
+  $('#devOut').innerHTML=`<div class="big">${lots}<small>estimated lots</small></div>
+   <div class="kv"><div>Usable acres (${DEV.usable}%)</div><div>${(DEV.acres*DEV.usable/100).toFixed(1)}</div><div>Lots per acre (${DEV.util})</div><div>${lpa}</div>
+   <div>Land cost per lot</div><div>${money(land)}</div><div>Development cost per lot</div><div>${money(+DEV.dev)}</div><div><b>All-in per lot</b></div><div>${money(allin)}</div></div>
+   <div><span class="pill ${v[0]}">${v[1]}</span> ${t}</div>`;
+}
+function renderDev(){
+  const f=[['acres','Acres'],['price','Asking price'],['usable','Usable %'],['lpa','Lots per acre (blank = 2.5 sewer / 1 septic)'],['dev','Development cost per lot']];
+  $('#body').innerHTML=`<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
+   ${f.map(([k,n])=>`<label>${n}<input type="number" inputmode="decimal" data-d="${k}" value="${DEV[k]}"></label>`).join('')}
+   <label>Utilities<select data-d="util"><option value="septic"${DEV.util==='septic'?' selected':''}>Septic</option><option value="sewer"${DEV.util==='sewer'?' selected':''}>Sewer</option></select></label></div>
+   <p class="note" style="margin:10px 0 0">Development cost starts at $22,500, the middle of your $20k–$25k rural target. City deals ran $40k–$85k.</p></div>
+   <div class="card"><h3>Result</h3><div class="out" id="devOut"></div></div></div>
+   <div class="tablewrap"><div class="empty"><h3>No tracts yet</h3>The development search looks for 5+ acre tracts east of Davidson and ranks them by land cost per lot.<br>It starts filling this list once the development search skill is turned on.</div></div>`;
+  devOut();
+}
+// Comps overview for the lot's area, from Sandi's weekly RealTracs workbook (Comps - Land + Doublewide).
+// ---------- Offers: saved to this page's shared store, so Allen and James both see them, and Claude reads them ----------
+let OFFERS={},DB=null;
+const OSTAT={requested:'Waiting for Claude to prep the RF404',prepared:'RF404 ready to review in Transaction Desk',sent:'Sent to the listing agent',withdrawn:'Withdrawn'};
+const TITLES=['Advance Title of Murfreesboro','Tennessee Title Services','Forthright Title, LLC'];
+const lotKey=l=>String(l.a||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,150)||'lot';
+const localDate=(d=new Date())=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10)};
+const shortD=d=>{if(!d)return'';const t=new Date(d+'T12:00:00');return isNaN(t)?d:t.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
+// Closing: offer date + 31 days, moved to Monday if it lands on a weekend (holidays: check by hand).
+const nthDow=(y,m,dow,n)=>{const d=new Date(y,m,1,12);while(d.getDay()!==dow)d.setDate(d.getDate()+1);d.setDate(d.getDate()+7*(n-1));return d.getDate()};
+const lastDow=(y,m,dow)=>{const d=new Date(y,m+1,0,12);while(d.getDay()!==dow)d.setDate(d.getDate()-1);return d.getDate()};
+// Federal holidays (closings don't land on them).
+const isHoliday=t=>{const y=t.getFullYear(),m=t.getMonth(),d=t.getDate();
+  return (m===0&&d===1)||(m===5&&d===19)||(m===6&&d===4)||(m===10&&d===11)||(m===11&&d===25)||(m===0&&d===nthDow(y,0,1,3))||(m===1&&d===nthDow(y,1,1,3))||
+   (m===4&&d===lastDow(y,4,1))||(m===8&&d===nthDow(y,8,1,1))||(m===9&&d===nthDow(y,9,1,2))||(m===10&&d===nthDow(y,10,4,4))};
+const closingFor=od=>{const t=new Date(od+'T12:00:00');t.setDate(t.getDate()+31);while(t.getDay()===0||t.getDay()===6||isHoliday(t))t.setDate(t.getDate()+1);return localDate(t)};
+function profitAt(l,price){
+  if(product==='sb'){const c=sbCalc({...l,p:price});return {label:'Must sell for',v:c.need,max:null}}
+  if(l.pr==null)return {label:'Profit',v:null,max:null};
+  return {label:'Profit at this price',v:l.pr+((l.p||0)-price),max:(l.p||0)+l.pr-20000};
+}
+function offerForm(l){
+  const o=OFFERS[lotKey(l)]||{},od=o.offer_date||localDate();
+  $('#det').innerHTML=`<div><button class="linkback" id="backLot">← Back to the lot</button><h3 style="margin-top:6px">Offer on ${esc(String(l.a).split(',')[0])}</h3>
+    <div class="meta">${esc(l.c||'')} County · listed ${money(l.p)}${l.mls?' · MLS '+esc(l.mls):''}</div></div>
+   <div class="oform" id="oform">
+    <label>Offer price<input id="oPrice" type="number" inputmode="decimal" min="0" step="500" value="${esc(o.price??l.p??'')}"></label>
+    <div class="ohelp" id="oHelp"></div>
+    <div class="row2"><label>Earnest money (held by title)<input id="oEM" type="number" inputmode="decimal" min="0" step="100" value="${esc(o.earnest??500)}"></label>
+     <label>Title company<select id="oTitle">${TITLES.map(t=>`<option${(o.title||TITLES[0])===t?' selected':''}>${t}</option>`).join('')}</select></label></div>
+    <div class="row2"><label>Offer date<input id="oDate" type="date" value="${esc(od)}"></label><label>Closing date<input id="oClose" type="date" value="${esc(o.closing||closingFor(od))}"></label></div>
+    <label><span>Seller name <span class="opt">(if you know it)</span></span><input id="oSeller" value="${esc(o.seller||'')}"></label>
+    <label><span>Notes or special stipulations <span class="opt">(optional)</span></span><textarea id="oNotes" rows="3">${esc(o.notes||'')}</textarea></label>
+    <div class="hand"><b>Standing terms</b><div class="note">Bison Developments, LLC as buyer · title paid by seller · construction loan up to 100% · appraisal contingency · 10-day feasibility · seller pays 3% buyer-agent commission · offer expires 9:00 p.m. the next day.</div></div>
+    <button class="btn primary" id="oSave">${o.price?'Update offer':'Save offer for Claude to prep'}</button>
+    <div class="err" id="oErr"></div>
+    <div id="oDone"></div>
+   </div>`;
+  const help=()=>{const pr=+$('#oPrice').value,r=profitAt(l,pr);
+    $('#oHelp').innerHTML=`${r.label}: <b>${money(r.v)}</b>${r.max!=null?(l.p&&r.max>=l.p?` · Profit stays over $20k even at full list price`:` · Highest offer that keeps $20k profit: <b>${money(r.max)}</b>`):''}${l.p&&pr?` · ${Math.round(pr/l.p*100)}% of list`:''}`};
+  $('#oPrice').addEventListener('input',help);help();
+  $('#oDate').addEventListener('change',()=>{$('#oClose').value=closingFor($('#oDate').value||localDate())});
+  $('#backLot').onclick=()=>openLot(l);
+  $('#oSave').onclick=()=>saveOffer(l);
+  if(o.price)showDone(l);
+}
+function requestText(l,o){return `Prepare the RF404 offer for ${l.a}${l.mls?' (MLS '+l.mls+')':''} from the Lot Pipeline offers list: ${money(o.price)}, earnest money ${money(o.earnest)} held by ${o.title}, offer date ${o.offer_date}, closing ${o.closing}${o.seller?', seller '+o.seller:''}${o.notes?'. Notes: '+o.notes:''}. Don't sign or send it.`}
+function showDone(l){
+  const o=OFFERS[lotKey(l)];if(!o)return;
+  $('#oDone').innerHTML=`<div class="hand"><b>${esc(OSTAT[o.status]||'Saved')}</b>
+    <div class="note">Ask Claude to prepare it, and it fills in the RF404 in Transaction Desk with these numbers for you to review. Nothing is signed or sent.</div>
+    <div class="acts" style="margin-top:8px"><button class="btn" id="oCopy">Copy the request for Claude</button>${o.status!=='withdrawn'?'<button class="btn" id="oWithdraw">Withdraw</button>':''}</div><div class="note" id="oCopied"></div></div>`;
+  $('#oCopy').onclick=async()=>{const t=requestText(l,o);try{await navigator.clipboard.writeText(t);$('#oCopied').textContent='Copied. Paste it into a chat with Claude.'}catch(e){$('#oCopied').textContent=t}};
+  const w=$('#oWithdraw');if(w)w.onclick=async()=>{if(!DB)return;w.disabled=true;try{await DB.doc('offers/'+lotKey(l)).update({status:'withdrawn',updated_at:new Date().toISOString()});toast('Offer withdrawn')}catch(e){$('#oErr').textContent="That didn't save. Try again."}w.disabled=false};
+}
+async function saveOffer(l){
+  const err=$('#oErr');err.textContent='';
+  const price=+$('#oPrice').value,em=+$('#oEM').value;
+  if(!(price>0)){err.textContent='Enter an offer price.';return}
+  if(!(em>=0)){err.textContent='Enter the earnest money (0 if none).';return}
+  if(!DB){err.textContent="Offers can't be saved in this view. Open the page on claude.ai while signed in.";return}
+  const prev=OFFERS[lotKey(l)]||{};
+  const o={address:l.a,county:l.c||null,acres:l.ac??null,mls:l.mls?String(l.mls):null,listing_url:safe(l.u)||null,list_price:l.p??null,
+    price,earnest:em,title:$('#oTitle').value,offer_date:$('#oDate').value||localDate(),closing:$('#oClose').value||closingFor(localDate()),
+    seller:$('#oSeller').value.trim()||null,notes:$('#oNotes').value.trim()||null,home:product==='sb'?'site-built':'doublewide',
+    profit_at_offer:profitAt(l,price).v??null,status:prev.status&&prev.status!=='withdrawn'?prev.status:'requested',
+    created_at:prev.created_at||new Date().toISOString(),updated_at:new Date().toISOString()};
+  const b=$('#oSave');b.disabled=true;b.textContent='Saving…';
+  try{await DB.doc('offers/'+lotKey(l)).set(o);OFFERS[lotKey(l)]=o;toast('Offer saved');b.textContent='Update offer';showDone(l);renderNav()}
+  catch(e){err.textContent=e&&e.code==='invalid_argument'?"You don't have permission to save offers on this page.":"That didn't save. Try again."; b.textContent='Save offer for Claude to prep'}
+  b.disabled=false;
+}
+let ASSETS=null;
+(async()=>{try{ASSETS=window.claude&&await window.claude.use('assets')}catch(e){ASSETS=null}if(DEALKEY&&DTAB==='docs')openDealPage(DEALKEY,false)})();
+(async()=>{try{DB=window.claude&&await window.claude.use('db')}catch(e){DB=null}
+  if(!DB)return;
+  DB.collection('deals').onSnapshot(sn=>{DSTATE={};sn.docs.forEach(d=>{if(d.exists)DSTATE[d.id]=d.data()});renderNav();
+    if(DEALKEY&&!document.activeElement?.closest?.('#dealview'))openDealPage(DEALKEY,false);if(HOME)renderHome()},()=>{});
+  DB.collection('inbox').onSnapshot(sn=>{INBOX={};sn.docs.forEach(d=>{if(d.exists)INBOX[d.id]=d.data()});renderNav();if(HOME)renderHome()},()=>{});
+  DB.collection('home').onSnapshot(sn=>{HOMEDOC={};sn.docs.forEach(d=>{if(d.exists)HOMEDOC[d.id]=d.data()});if(HOME&&!document.activeElement?.closest?.('#homeview'))renderHome()},()=>{});
+  DB.collection('offers').onSnapshot(sn=>{OFFERS={};sn.docs.forEach(d=>{if(d.exists)OFFERS[d.id]=d.data()});renderNav();if(sel&&$('#drawer').classList.contains('open')&&!$('#oform'))openLot(sel)},()=>{});
+})();
+
+// ★ and ✕ marks: kept in the shared database (any device, James and Allen alike), and doublewide marks
+// written to column A of the sheet's Lots tab, so the morning run moves ✕ lots to Passed for good.
+const LOTSHEET='1kreOBf1HudzvPPLfEK5TqRR7UiQJxj1Jiw129d7jaj4';let MCP=null,MKREADY=false,MKSAVING=null;
+const addrKey=a=>String(a||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function mkSaveDB(){if(!DB||!MKREADY)return;clearTimeout(MKSAVING);MKSAVING=setTimeout(()=>{
+  DB.doc('marks/all').set({dw:JSON.stringify(MK.dw),sb:JSON.stringify(MK.sb),updated_at:new Date().toISOString()}).catch(()=>toast('Couldn\'t save marks to the database. They\'re saved on this computer.'))},400)}
+function sheetErr(e){const c=e&&e.code;
+  if(c==='server_not_connected'||c==='selection_required')return 'Connect Google Sheets in claude.ai Settings → Connectors so marks reach the sheet.';
+  if(c==='needs_reauth')return 'Reconnect Google Sheets in claude.ai Settings → Connectors so marks reach the sheet.';
+  if(c==='not_in_manifest'||c==='approval_required'||c==='consent_required')return 'Allow Google Sheets for this app so marks reach the sheet.';
+  return 'Couldn\'t write the mark to the sheet. It\'s saved in the app; try again later.'}
+// pairs: [[address, mark]]. Looks up each row fresh (the sheet is re-sorted every morning).
+async function mkToSheet(pairs,quiet){
+  if(window.LG_HUB){let n=0;for(const [a,m] of pairs){if(await LG_HUB.setMark(a,m))n++}return n}
+  if(!MCP){if(!quiet)toast('Marks reach the sheet once Google Sheets is connected.');return -1}
+  let rows;try{const r=await MCP.callTool('Google Sheets','get_values',{spreadsheetId:LOTSHEET,range:'Lots!A1:C1500'},{cache:false});rows=(r.payload&&r.payload.values)||[]}
+  catch(e){if(!quiet)toast(sheetErr(e));return -1}
+  const at={};rows.forEach((row,i)=>{if(i&&row[2])at[addrKey(row[2])]={n:i+1,m:String(row[0]||'').trim().toLowerCase()}});
+  let n=0;
+  for(const [a,m] of pairs){const r=at[addrKey(a)];if(!r)continue;
+    if(r.m===m||(m===''&&!['x','y'].includes(r.m)))continue; // leave q and other notes alone
+    try{await MCP.callTool('Google Sheets','update_values',{spreadsheetId:LOTSHEET,range:'Lots!A'+r.n,values:[[m]]},{cache:false});n++}
+    catch(e){if(!quiet)toast(sheetErr(e));return -1}}
+  return n}
+(async()=>{try{MCP=window.claude&&await window.claude.use('mcp')}catch(e){MCP=null}
+  for(let i=0;i<40&&(!DB||!ALL.length);i++)await new Promise(r=>setTimeout(r,250));
+  if(DB){DB.doc('marks/all').onSnapshot(d=>{const x=d.exists?d.data():null;let dw={},sb={};
+      try{if(x){dw=JSON.parse(x.dw||'{}');sb=JSON.parse(x.sb||'{}')}}catch(e){}
+      if(!MKREADY){ // first load: keep every mark this computer has, add the ones saved elsewhere
+        MK.dw={...dw,...MK.dw};MK.sb={...sb,...MK.sb};MKREADY=true;save('lp-marks2',MK);
+        if(JSON.stringify(MK.dw)!==JSON.stringify(dw)||JSON.stringify(MK.sb)!==JSON.stringify(sb))mkSaveDB()}
+      else{MK.dw=dw;MK.sb=sb;save('lp-marks2',MK)}
+      if(ALL.length){applyMarks();renderTop();renderNav();if(!HOME&&!DEALKEY)renderBody()}},()=>{MKREADY=true})}
+  // One-time catch-up: send the ✕ and ★ marks made in the app so far to the sheet.
+  let done=false;try{done=localStorage.getItem('lp-sheet-sent1')==='1'}catch(e){}
+  if((MCP||window.LG_HUB)&&!done&&ALL.length){const onLots=new Set(ALL.filter(l=>l.src==='lots').map(l=>l.a));
+    const pairs=Object.entries(MK.dw).filter(([a,m])=>onLots.has(a)&&(m==='x'||m==='y'));
+    const n=pairs.length?await mkToSheet(pairs,true):0;
+    if(n>0)toast(`Sent ${n} mark${n>1?'s':''} to the sheet. ✕ lots move to Passed on the next morning run.`);
+    if(n>=0)try{localStorage.setItem('lp-sheet-sent1','1')}catch(e){}}
+})();
+
+// Map view: pins sit at the lot's ZIP code (spread a little so they don't stack) until exact coordinates are in the sheet.
+let MAPMODE=false,AREA=null,GEO=null,LMAP=null,LLAYER=null,LEAF=null;
+const inArea=l=>{const q=lotLL(l);return q&&q[0]>=AREA.s&&q[0]<=AREA.n&&q[1]>=AREA.w&&q[1]<=AREA.e};
+function hash(t){let h=2166136261;for(const c of String(t)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function lotLL(l){if(!GEO)return null;if(l.lat&&l.lng)return [l.lat,l.lng];const m=String(l.a||'').match(/\b(3[78]\d{3})\b/g);const z=m&&GEO.zips[m[m.length-1]];if(!z)return null;
+  const h=hash(l.a),ang=(h%360)*Math.PI/180,rad=.004+((h>>>9)%1000)/1000*.014;return [z[0]+Math.sin(ang)*rad,z[1]+Math.cos(ang)*rad*1.25]}
+const GCOL={A:'#1f9d55',B:'#2b6cb0',C:'#d69e2e',D:'#c53030'};
+const loadLeaflet=()=>LEAF||(LEAF=new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';sc.onload=()=>ok(window.L);sc.onerror=no;document.head.appendChild(sc)}));
+const SEARCHCTY=['Wilson','Sumner','Rutherford','Trousdale','Smith','DeKalb','Cannon','Macon','Putnam','Jackson','Clay','Davidson'];
+async function renderMap(){
+  const b=$('#body');
+  if(!$('#lotmap')){if(LMAP){LMAP.remove();LMAP=null}
+    b.innerHTML=`<div class="mapbar"><span id="mapcount" class="dim">Loading the map…</span><span class="lg"><span><i style="background:${GCOL.A}"></i>A</span><span><i style="background:${GCOL.B}"></i>B</span><span><i style="background:${GCOL.C}"></i>C</span><span><i style="background:${GCOL.D}"></i>D</span><span><i style="background:#8a8f98"></i>No comps</span><span><i style="background:#fff;border:2px solid #f2c200;width:8px;height:8px"></i>Favorite</span></span><button class="lnk" id="maparea" type="button">List the lots in this area</button></div>
+    <div class="mapwrap"><div id="lotmap" role="region" aria-label="Map of lots"></div></div><p class="note" style="margin:6px 0 0">Pins are placed by ZIP code, so lots in the same ZIP are spread around its center, not at their exact spot. Click a pin for the lot; use the Google Maps link in its panel for the exact location.</p>`}
+  let Lf;try{[Lf]=await Promise.all([loadLeaflet(),GEO?GEO:fetch('data/geo.json').then(r=>r.json()).then(g=>GEO=g)])}catch(e){$('#mapcount').textContent='The map couldn\'t load. Check your connection and try again.';return}
+  if(!MAPMODE||!$('#lotmap'))return;
+  if(!LMAP){LMAP=Lf.map('lotmap',{zoomSnap:.25,preferCanvas:true,attributionControl:false}).setView([36.08,-86.0],9);
+    const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue('--ink').trim()||'#222',line=css.getPropertyValue('--line').trim()||'#ccc';
+    const fc={type:'FeatureCollection',features:GEO.counties.map(c=>({type:'Feature',properties:{n:c.n},geometry:{type:'MultiPolygon',coordinates:c.g}}))};
+    const cl=Lf.geoJSON(fc,{style:f=>{const t=SEARCHCTY.includes(f.properties.n);return{color:t?ink:line,weight:t?1.2:.6,opacity:t?.55:.6,fillColor:f.properties.n==='Davidson'?'#888':ink,fillOpacity:f.properties.n==='Davidson'?.08:t?.035:0}},
+      onEachFeature:(f,ly)=>{ly.bindTooltip(f.properties.n+' County',{sticky:true,direction:'top'});ly.on('dblclick',e=>{LMAP.fitBounds(ly.getBounds());Lf.DomEvent.stop(e)})}}).addTo(LMAP);
+    GEO.towns.filter(t=>t[3]>=2||['Lebanon','Gallatin','Murfreesboro','Hartsville','Carthage','Smithville','Woodbury','Lafayette','Cookeville','Gainesboro','Celina','Baxter','Watertown','Alexandria','Westmoreland','Red Boiling Springs','Gordonsville','McMinnville','Sparta','Livingston'].includes(t[0]))
+      .filter((t,i,a)=>!a.slice(0,i).some(u=>Math.abs(u[1]-t[1])<.04&&Math.abs(u[2]-t[2])<.06)).forEach(t=>Lf.marker([t[1],t[2]],{icon:Lf.divIcon({className:'town',html:esc(t[0]),iconSize:null}),interactive:false,keyboard:false}).addTo(LMAP));
+    LMAP.on('moveend',mapCount)}
+  if(LLAYER)LLAYER.remove();
+  const keepArea=AREA;AREA=null;const r=list();AREA=keepArea;
+  LLAYER=Lf.layerGroup();const pts=[];
+  r.forEach(l=>{const q=lotLL(l);if(!q)return;pts.push(q);const g=gradeOf(product==='sb'?sbProfit(l)?.profit:l.pr);
+    const mk=Lf.circleMarker(q,{radius:l.m==='y'?8:6,color:l.m==='y'?'#f2c200':'#fff',weight:l.m==='y'?3:1.5,fillColor:GCOL[g]||'#8a8f98',fillOpacity:.95});
+    mk.bindTooltip(`${esc(String(l.a).split(',')[0])} · ${l.p!=null?money(l.p):'—'}${l.ac?' · '+l.ac+' ac':''}${g?' · Grade '+g:''}`,{direction:'top',offset:[0,-6]});
+    mk.on('click',()=>openLot(l));mk.addTo(LLAYER)});
+  LLAYER.addTo(LMAP);
+  if(!renderMap.fitted&&pts.length){LMAP.fitBounds(Lf.latLngBounds(pts).pad(.08));renderMap.fitted=true}
+  setTimeout(()=>LMAP&&LMAP.invalidateSize(),0);mapCount();
+  $('#maparea').onclick=()=>{const bb=LMAP.getBounds();AREA={s:bb.getSouth(),n:bb.getNorth(),w:bb.getWest(),e:bb.getEast()};setMapMode(false)};
+}
+function mapCount(){if(!LMAP||!LLAYER||!$('#mapcount'))return;const bb=LMAP.getBounds();let n=0,t=0;LLAYER.eachLayer(m=>{t++;if(bb.contains(m.getLatLng()))n++});
+  $('#mapcount').textContent=`${n} of ${t} lot${t===1?'':'s'} in view`}
+function setMapMode(on){MAPMODE=on;document.querySelectorAll('[data-lm]').forEach(x=>x.classList.toggle('on',(x.dataset.lm==='map')===on));if(!on&&LMAP){LMAP.remove();LMAP=null;LLAYER=null}renderBody()}
+document.addEventListener('click',e=>{const dk=e.target.closest('[data-dmk]');if(dk&&sel){setMark(sel,dk.dataset.dmk);return}const t=e.target.closest('[data-lm]');if(t){setMapMode(t.dataset.lm==='map');return}
+  if(e.target.closest('[data-area="clear"]')){AREA=null;renderBody()}});
+
+// Dashboard: every starred lot, doublewide and site-built, in one list.
+function starredLots(){const out=[];
+  for(const t of ['dw','sb'])for(const l of POOL[t]()){const m=l.a in MK[t]?MK[t][l.a]:(t==='dw'?l.m0:'');if(m==='y')out.push({l,t})}
+  const ord=(STARORD||HOMEDOC.starorder?.keys||[]),pos=new Map(ord.map((k,i)=>[k,i]));
+  return out.map(x=>{const pr=x.t==='sb'?sbProfit(x.l)?.profit:x.l.pr,rc=rentalCheck(x.l,x.t);return {...x,k:x.t+'|'+x.l.a,pr,g:gradeOf(pr),rc}})
+    .sort((a,b)=>{const pa=pos.has(a.k)?pos.get(a.k):1e9,pb=pos.has(b.k)?pos.get(b.k):1e9;return pa-pb||(b.pr??-1e12)-(a.pr??-1e12)})}
+// Drag a starred lot up or down (by its handle) to set your own priority order. Saved for everyone.
+let STARORD=null,JUSTDRAG=0;
+function saveStarOrder(keys){STARORD=keys;renderHome();if(!DB){toast("The order can't be saved in this view.");return}
+  DB.doc('home/starorder').set({keys,updated_at:new Date().toISOString()}).then(()=>{STARORD=null}).catch(()=>{STARORD=null;toast("The new order didn't save. Try again.")})}
+{let drag=null;
+ document.addEventListener('pointerdown',e=>{const h=e.target.closest('.shandle');if(!h)return;const tr=h.closest('tr');if(!tr)return;e.preventDefault();
+   drag={tr,tb:tr.parentNode,id:e.pointerId,y0:e.clientY,moved:false};tr.classList.add('dragging');try{h.setPointerCapture(e.pointerId)}catch(_){}});
+ document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;if(Math.abs(e.clientY-drag.y0)>3)drag.moved=true;
+   const rows=[...drag.tb.querySelectorAll('tr')].filter(r=>r!==drag.tr);let before=null;
+   for(const r of rows){const b=r.getBoundingClientRect();if(e.clientY<b.top+b.height/2){before=r;break}}
+   if(before!==drag.tr.nextSibling)drag.tb.insertBefore(drag.tr,before)});
+ const end=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;d.tr.classList.remove('dragging');
+   if(!d.moved)return;JUSTDRAG=Date.now();const S=starredLots();const keys=[...d.tb.querySelectorAll('tr[data-hstar]')].map(r=>S[+r.dataset.hstar]?.k).filter(Boolean);saveStarOrder(mergeOrder(keys))};
+ document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+ document.addEventListener('keydown',e=>{const h=e.target.closest&&e.target.closest('.shandle');if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();e.stopImmediatePropagation();
+   const S=starredLots(),i=+h.closest('tr').dataset.hstar,tab=S.map((x,ix)=>ix).filter(ix=>S[ix].t===S[i].t),p=tab.indexOf(i),q=p+(e.key==='ArrowUp'?-1:1);if(q<0||q>=tab.length)return;
+   const j=tab[q],keys=S.map(x=>x.k);[keys[i],keys[j]]=[keys[j],keys[i]];saveStarOrder(keys);requestAnimationFrame(()=>document.querySelector(`tr[data-hstar="${j}"] .shandle`)?.focus())},true)}
+let STARTAB='dw';
+// Open a starred lot's panel right over the Dashboard (switches the tab behind it quietly, so the numbers are right).
+function hOpen(x){if(product!==x.t){setProduct(x.t)}openLot(x.l);
+  document.querySelectorAll('[data-hstar]').forEach(r=>r.classList.toggle('sel',starredLots()[+r.dataset.hstar]?.l===x.l))}
+function starredHTML(){const ALLS=starredLots(),n={dw:0,sb:0,dev:0};ALLS.forEach(x=>n[x.t]++);
+  if(!n[STARTAB]&&ALLS.length&&STARTAB!=='dev')STARTAB=n.dw?'dw':n.sb?'sb':STARTAB;
+  const S=ALLS.map((x,i)=>({...x,i})).filter(x=>x.t===STARTAB);
+  const rent=rc=>!rc||!rc.res?'<span class="dim">—</span>':`<span class="pill ${/Pass|A\+/.test(rc.res)?'pass':rc.res==='Close'?'thin':'fail'}">${esc(rc.res)}</span>`;
+  const tabs=[['dw','Doublewide'],['sb','Site-built'],['dev','Developments']].map(([k,t])=>`<button type="button" role="tab" class="sttab${STARTAB===k?' on':''}" data-sttab="${k}" aria-selected="${STARTAB===k}">${t} <span>${n[k]}</span></button>`).join('');
+  return `<div class="dcard hcol hstar"><div class="dsec">Starred lots · ${ALLS.length}${S.length>1?'<span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400;margin-left:8px">Drag ⠿ to put your best deals on top</span>':''}</div>
+   <div class="sttabs" role="tablist" aria-label="Starred lots by type">${tabs}</div>
+   ${S.length?`<div class="scroll"><table class="stable"><thead><tr><th class="hcol0"><span class="sr">Move</span></th><th>Lot</th><th>County</th><th class="n">Acres</th><th class="n">Price</th><th>Grade</th><th class="n">Profit</th><th>Rental</th></tr></thead><tbody>
+   ${S.map(x=>`<tr data-hstar="${x.i}" tabindex="0"><td class="hcol0"><button type="button" class="shandle" aria-label="Move ${esc(String(x.l.a).split(',')[0])} up or down (drag, or use the arrow keys)" title="Drag to reorder"><svg viewBox="0 0 10 16" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></button></td><td><b>${esc(String(x.l.a).split(',')[0])}</b><small>${esc(String(x.l.a).split(',').slice(1,2).join('').trim())}</small></td><td>${esc(x.l.c||'')}</td><td class="n">${x.l.ac!=null?x.l.ac:'—'}</td><td class="n">${x.l.p!=null?money(x.l.p):'—'}</td><td>${x.g?`<span class="gchip g${x.g}">${x.g}</span>`:'<span class="dim">No comps</span>'}</td><td class="n">${x.pr!=null?money(x.pr):'—'}</td><td>${rent(x.rc)}</td></tr>`).join('')}
+   </tbody></table></div>`:`<div class="note">${STARTAB==='dev'?'No starred development tracts yet. Development tracts can\'t be starred yet; tell Claude if you want that added.':`No starred ${STARTAB==='sb'?'site-built':'doublewide'} lots yet. Click ★ on a lot to add it here.`}</div>`}</div>`}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-sttab]');if(!t)return;STARTAB=t.dataset.sttab;renderHome()});
+// Reordering inside one tab keeps the other tabs' order as it was.
+function mergeOrder(tabKeys){const S=starredLots(),all=S.map(x=>x.k),set=new Set(tabKeys);let q=0;return all.map(k=>set.has(k)?tabKeys[q++]:k)}
+document.addEventListener('click',e=>{if(e.target.closest('.shandle')||Date.now()-JUSTDRAG<400)return;const r=e.target.closest('[data-hstar]');if(!r)return;const x=starredLots()[+r.dataset.hstar];if(x)hOpen(x)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('[data-hstar]'))e.target.click()});
+function compsFor(l){return COMPS[l.tab]||COMPS[`${l.c} County, TN`]||null}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+// Active and under-contract listings in the same comps area: the competition today.
+function actHTML(act,what='doublewides'){
+  if(!act.length)return `<div class="note">No active or under-contract 2023+ ${what} listed here.</div>`;
+  const uc=x=>/under contract|pending/i.test(x.st||'');
+  const hasDom=act.some(x=>x.dom!=null); // shows once the comps sheet carries days on market for listings
+  const rows=act.slice().sort((a,b)=>uc(a)-uc(b)||(a.price||0)-(b.price||0));
+  return `<div class="ctab"><table><thead><tr><th>Listed now</th><th></th><th class="n">List</th>${hasDom?'<th class="n">DOM</th>':''}<th class="n">Sq ft</th><th class="n">$/sf</th></tr></thead><tbody>${rows.map(x=>`<tr title="${esc(x.a)}${x.ac!=null?' · '+esc(x.ac)+' acres':''}${x.yr?' · built '+esc(Math.round(x.yr)):''}${x.note?' · '+esc(x.note):''}"><td>${esc(String(x.a).split(',')[0])}</td><td>${uc(x)?'<span class="pill flag" title="Under contract">UC</span>':'<span class="pill pass">Active</span>'}</td><td class="n">${money(x.price)}</td>${hasDom?`<td class="n">${x.dom??'—'}</td>`:''}<td class="n">${x.sqft?Math.round(x.sqft).toLocaleString():'—'}</td><td class="n">${x.psf?'$'+Math.round(x.psf):'—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+// Comps shown in a lot's panel follow the tab you're on: doublewide comps on Doublewide, site-built comps on Site-built.
+function compsHTML(l,type=product==='sb'?'sb':'dw'){
+  const sbT=SBCOMPS.tabs||{},SRCC=type==='sb'?Object.fromEntries(Object.entries(sbT).filter(([,v])=>v.comps).map(([k,v])=>[k,v.comps])):COMPS;
+  const what=type==='sb'?'site-built homes':'doublewides';
+  const k=type==='sb'?areaTab(l):(l.tab&&COMPS[l.tab]?l.tab:`${l.c} County, TN`),c=SRCC[k];
+  if(!c&&type==='sb')return `<div class="hand"><b>No site-built comps for ${esc(k||l.c||'this area')} yet.</b> They come in with the Monday comps refresh.</div>`;
+  if(!c)return `<div class="hand"><b>No comps tab for ${esc(l.c||'this area')} yet.</b> Sandi adds one when a lot lands in a new area.</div>`;
+  const sold=c.sold||[],six=c.n_sold>0,psf=six?c.avg_psf:avg(sold.map(x=>x.psf).filter(Boolean)),dom=six?c.avg_dom:avg(sold.map(x=>x.dom).filter(v=>v!=null));
+  const med=a=>{const v=a.filter(x=>x!=null).sort((x,y)=>x-y),m=v.length>>1;return v.length?(v.length%2?v[m]:(v[m-1]+v[m])/2):null},mp=six?c.med_price:med(sold.map(x=>x.price)),lr=/\d/.test(c.list_range||'')?c.list_range:'';
+  const pulled=(String(c.note||'').match(/pulled ([A-Z][a-z]{2,8} \d{1,2}, \d{4})/)||[])[1];
+  const stat=(n,v,sub)=>`<div class="cs"><span>${n}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
+  return `<div class="sec">Comps · ${esc(k)}</div>
+   <div class="cstats">${stat('Avg $/sq ft',psf!=null?'$'+Math.round(psf):'—',six?'sold, last 6 mo':sold.length?'12-month sales':'')}${stat('Avg days on market',dom!=null?Math.round(dom):'—',six?'sold, last 6 mo':sold.length?'12-month sales':'')}
+    ${stat('Median sold',money(mp),six?'':sold.length?'12-month sales':'')}${stat('Sold / active / UC',`${c.n_sold??0} / ${c.n_active??0} / ${c.n_uc??0}`,lr?'Listed '+esc(lr):'')}</div>
+   ${sold.length?`<div class="ctab"><table><thead><tr><th>Sold comp</th><th class="n">Price</th><th class="n">Sq ft</th><th class="n">$/sf</th><th class="n">DOM</th></tr></thead><tbody>${sold.slice().sort((a,b)=>(a.sqft??1e9)-(b.sqft??1e9)).map(x=>`<tr title="${esc(x.a)}${x.close?' · closed '+esc(x.close):''}${x.note?' · '+esc(x.note):''}"><td>${esc(String(x.a).split(',')[0])}${/12-mo/i.test(x.note||'')?' <span class="pill">12-mo</span>':''}</td><td class="n">${money(x.price)}</td><td class="n">${x.sqft?Math.round(x.sqft).toLocaleString():'—'}</td><td class="n">${x.psf?'$'+Math.round(x.psf):'—'}</td><td class="n">${x.dom??'—'}</td></tr>`).join('')}</tbody></table></div>`:`<div class="note">No 2023+ ${what.replace(/s$/,'')} sales here, even on a 12-month window. Treat as no data, not no market.</div>`}
+   ${actHTML(c.active||[],what)}
+   <div class="note">${type==='sb'?'Site-built homes':'Doublewides'} built 2023+${pulled?', pulled from RealTracs '+esc(pulled):''}. Hover a comp for its full address and notes.</div>`;
+}
+function openLot(l){
+  if(sel!==l)requestAnimationFrame(()=>{$('#det').scrollTop=0});sel=l;renderBody();{const dm=$('.drawer-h .dmk');if(dm){dm.hidden=product==='dev';$('#dmk-y').setAttribute('aria-pressed',l.m==='y');$('#dmk-x').setAttribute('aria-pressed',l.m==='x')}}
+  const u=safe(l.u),rt=safe(l.rt);let main='';
+  if(product==='sb'){
+    const c=sbCalc(l),parts=[['Land',l.p,'#8C98A3'],['House',c.house,'#1D2733'],['Site & utilities',SB.site,'#5C6975'],['Contingency',c.cont,'#A9B4BD'],['Interest',SB.interest,'#C9D1D6'],['Selling',c.need*SB.sell/100,'#E1E6E3'],['Target profit',SB.profit,'#2F5F8A']];
+    const sp=sbProfit(l);
+    main=`${sp?`<div class="gradebox">${gradePill(gradeOf(sp.profit))}<div><b>${money(sp.profit)} site-built profit</b><small>Sells for about ${money(sp.sale)} (median of ${esc(sp.size||'the best-selling size')} homes, ${esc(areaTab(l))}), ${Math.round(sp.sqft).toLocaleString()} sq ft home${sp.n<4||sp.sold<6?` · thin: ${sp.n} sale${sp.n===1?'':'s'} at this size, ${sp.sold} in the area`:''}${sp.fallback?' · no sales under 1,600 sq ft here, so this uses bigger homes':''}</small></div></div>`:`<div class="gradebox none"><span class="grade">—</span><div><b>No grade yet</b><small>${esc(areaTab(l)||'This area')} has no site-built comps yet. They come in with the Monday comps refresh.</small></div></div>`}
+     <div><div class="big">${money(c.need)}<small>must sell for</small></div><div class="meta" style="margin-top:6px">All-in cost ${money(c.cost)} · ${l.ac??'—'} acres · ${money(l.p&&l.ac?l.p/l.ac:null)} per acre</div></div>
+     <div><div class="legend">${parts.map(p=>`<span>${p[0]} <b>${money(p[1])}</b></span>`).join('')}</div></div>
+     <div class="kv"><div>On the list because</div><div>${esc(SRC[l.src]||'')}</div>${l.why?`<div>Why it's out for doublewides</div><div style="white-space:normal">${esc(l.why)}</div>`:''}<div>Home</div><div>${SB.sqft.toLocaleString()} sq ft × $${SB.psf}</div></div>${rentalHTML(l,'sb')}`;
+  }else if(l.pr!=null){
+    const parts=[['Land',l.p,'#8C98A3'],['Home',l.mh,'#1D2733'],['Setup',l.setup,'#5C6975'],['Infrastructure',l.inf,'#A9B4BD'],['Interest',l.int_,'#C9D1D6'],['Selling',l.dispo,'#E1E6E3'],['Profit',l.pr,'#2E7D4F']].filter(p=>p[1]>0),tot=l.sale||1;
+    main=`<div class="gradebox">${gradePill(dwGrade(l))}<div><b>Grade ${dwGrade(l)}</b><small>A is $50k+ profit, B $35–50k, C $25–35k, D under $25k</small></div></div><div><div class="big">${money(l.pr)}<small>profit · ${pct(l.mg)} margin</small></div><div class="meta" style="margin-top:6px">Demand-adjusted ${money(l.adj)} · ${demPill(l.dem)}</div></div>
+     <div><div class="legend">${parts.map(p=>`<span>${p[0]} <b>${money(p[1])}</b></span>`).join('')}</div></div>
+     <div class="kv"><div>Estimated sale price (${esc(l.tab||'area median')})</div><div>${money(l.sale)}</div><div>Home cost (area median ${l.sq?Math.round(l.sq).toLocaleString():'—'} sq ft)</div><div>${money(l.mh)}</div><div>Sold comps used</div><div>${l.nc??'—'}</div><div>Days on market</div><div>${l.dom??'—'}</div></div>
+     ${rentalHTML(l,'dw')}
+     <div class="sec">Lender cushion</div><div class="kv"><div>Bank TN / Citizens</div><div>${money(l.bank)}</div><div>ABL</div><div>${money(l.abl)}</div><div>LOC</div><div>${money(l.loc)}</div></div>`;
+  }else main=`<div class="hand"><b>No comps yet.</b> There are no usable sold comps for this area, so profit can't be estimated.</div>`;
+  const cav=[l.mhs&&`Manufactured homes: ${l.mhs}`,l.hoa&&`HOA: ${l.hoa}`,l.cm&&`Comps: ${l.cm}`,l.perc&&`Perc/septic: ${l.perc}`,l.flood&&`Flood: ${l.flood} (check FEMA maps)`,l.notes,l.note&&`Note: ${l.note}`].filter(Boolean);
+  const site=u?(()=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}})():'';
+  $('#det').innerHTML=`<div><h3>${esc(l.a)}</h3><div class="meta">${esc(l.c||'')} County · ${l.ac??'—'} acres${l.sub?' · '+esc(l.sub):''}${l.mls?' · MLS '+esc(l.mls):''}</div>
+   <div class="toplinks">${u?`<a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener">Open listing${site?` <small>${esc(site)}</small>`:''} ↗</a>`:''}${rt?`<a class="btn" href="${esc(rt)}" target="_blank" rel="noopener">RealTracs ↗</a>`:''}<a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(l.a||'')}" target="_blank" rel="noopener">Google Maps ↗</a><button class="btn offerbtn" id="offerBtn">${OFFERS[lotKey(l)]?'View offer':'Make an offer'}</button></div>
+   ${OFFERS[lotKey(l)]?`<div class="note" style="margin-top:6px">Offer ${money(OFFERS[lotKey(l)].price)} saved ${esc(shortD(OFFERS[lotKey(l)].offer_date))} · ${esc(OSTAT[OFFERS[lotKey(l)].status]||'')}</div>`:''}${u?'':'<div class="note" style="margin-top:6px">No listing link on the sheet for this lot.</div>'}</div>${main.includes('<div class="kv">')?main.replace('<div class="kv">',compsHTML(l)+'<div class="kv">'):main+compsHTML(l)}
+   ${cav.length?`<div class="sec">Check before offering</div><ul class="cav">${cav.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
+   <div class="acts">${u?`<a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener">Open listing</a>`:''}${rt?`<a class="btn" href="${esc(rt)}" target="_blank" rel="noopener">RealTracs</a>`:''}</div>
+   <div class="hand"><b>When this goes under contract</b><ol><li>Save these numbers as the starting budget</li><li>Stage the Benchmark compliance packet (72 hours)</li><li>Draft emails to title (Advance Title unless changed), the lender and the other agent</li><li>Add it to the Deal Tracker and the PM pipeline</li></ol><div class="note" style="margin-top:8px">The Start Contract and Under contract buttons come in a later phase.</div></div>`;
+  $('#drawer').classList.add('open');$('#dscrim').classList.add('on');$('#drawer').setAttribute('aria-hidden','false');$('#close').focus();
+}
+// ---------- Deals: each one gets its own page (to-dos, notes, key dates), saved in this page's shared store ----------
+let DSTATE={},DEALKEY=null,DTAB='overview';
+const FROM={us:'Bison / Allen',seller:'Seller side',both:'Both sides'};
+const dkey=a=>String(a||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,150)||'deal';
+const ORDER={contract:0,counter:1,offer:2};
+const DEFAULT_TODOS={
+  offer:['RF404 prepared in Transaction Desk','Offer reviewed and sent to the listing agent','Seller response (accepted, countered or declined)'],
+  counter:['Review the counter with Allen','Send our response','Bound contract received'],
+  contract:['Earnest money delivered to title','Loan application submitted','Appraisal ordered','Feasibility study done','Benchmark compliance packet submitted','Title commitment received','Closing scheduled with title']};
+function allDeals(){
+  const out=[];
+  for(const d of DEALS){const key=dkey(d.a),x=DSTATE[key]||{};
+    let st=d.st==='closed'?'closed':(d.st==='counter'||/counter/i.test(d.label||''))?'counter':d.st;if(x.status)st=x.status;
+    let sub=String(d.label||'').split('·').slice(1).join('·').trim();sub=sub&&sub[0].toUpperCase()+sub.slice(1);
+    out.push({key,name:d.a,address:d.a,st,sub,label:d.label,price:x.price??d.price,close:x.close??d.close,title:x.title??d.title,lender:x.lender??d.lender,since:x.since??null,note:d.note,src:'tracker'})}
+  for(const [k,o] of Object.entries(OFFERS)){if(!(o.status==='requested'||o.status==='prepared'||o.status==='sent'))continue;const key=dkey(o.address),x=DSTATE[key]||{};
+    if(out.some(d=>d.key===key))continue;
+    out.push({key,name:String(o.address||'').split(',')[0],address:o.address,st:x.status||'offer',sub:(o.status==='prepared'?'RF404 ready to review':o.status==='sent'?'Offer sent':'Offer being prepped')+' · '+money(o.price),
+      price:x.price??o.price,close:x.close??o.closing,title:x.title??o.title,lender:x.lender??null,since:x.since??o.offer_date,offer:o,src:'offer'})}
+  for(const [key,x] of Object.entries(DSTATE)){if(!x||!x.address||out.some(d=>d.key===key))continue;const st=x.status||'contract';
+    out.push({key,name:x.name||String(x.address).split(',')[0],address:x.address,st,sub:st==='counter'?'Counter offer':st==='offer'?'Offer sent':st==='closed'?'Closed':'',
+      price:x.price??null,close:x.close??null,title:x.title??null,lender:x.lender??null,since:x.since??null,src:'app'})}
+  out.forEach(d=>{const x=DSTATE[d.key]||{};d.docs=x.docs||{};d.closed=d.st==='closed';d.gone=d.closed||!!x.removed;d.todos=x.todos||(DEFAULT_TODOS[d.st]||DEFAULT_TODOS.contract).map(t=>({t,done:false}));d.notes=x.notes||''});
+  return out.sort((a,b)=>(ORDER[a.st]??9)-(ORDER[b.st]??9)||String(a.close||'9').localeCompare(String(b.close||'9')));
+}
+const TN300=[
+ {k:'checklist',t:'TN-300 Sales/Purchase Checklist (this checklist, completed)',need:'req',from:'us'},
+ {k:'mls',t:'Active MLS sheet (agent full version, not buyer version or a screenshot)',need:'req',from:'us'},
+ {k:'psa',t:'Purchase and Sale Agreement (RF404 for land) and every counter offer (RF651)',need:'req',from:'both'},
+ {k:'amend',t:'Amendments to the Purchase and Sale Agreement (RF653)',need:'opt',from:'both'},
+ {k:'cond',t:'Property condition: disclosure (RF201), exemption (RF203) or disclaimer (RF204)',need:'req',from:'seller'},
+ {k:'agency',t:'Confirmation of Agency Status (RF302)',need:'req',from:'both'},
+ {k:'disclaimer',t:'Disclaimer Notice (RF304), signed by Bison',need:'req',from:'us'},
+ {k:'respa',t:'RESPA Affiliated Business Disclosure (BMRK #520 or #521), signed by Bison',need:'req',from:'us'},
+ {k:'wire',t:'Wire Fraud Warning (RF308), signed by Bison',need:'req',from:'us'},
+ {k:'brep',t:'Buyer Representation Agreement (BMRK #301)',need:'req',from:'us'},
+ {k:'personal',t:'Personal Interest Disclosure (RF305): Allen is buying for his own company',need:'req',from:'us'},
+ {k:'septic',t:'Septic Permit Disclosure (RF208), plus the county septic permit if the first box is checked',need:'opt',from:'seller'},
+ {k:'unrep',t:'Seller has no agent: RF301, RF308, RF304 and Benchmark RESPA signed by the seller',need:'na',from:'seller'},
+ {k:'occupancy',t:'Temporary Occupancy Agreement (RF626)',need:'na',from:'both'},
+ {k:'lead',t:'Lead-Based Paint Disclosure (RF209)',need:'na',from:'seller'},
+ {k:'fha',t:'FHA/VA Addendum (RF625)',need:'na',from:'both'},
+ {k:'impact',t:'Impact Fees or Adequate Facilities Taxes Disclosure (RF207), new construction only',need:'na'}];
+// A doc's state: 'in' (received), 'need' (still needed) or 'na' (doesn't apply). If-applicable docs start as needed until marked otherwise.
+const docState=(d,x)=>(d.docs||{})[x.k]||(x.need==='na'?'na':'need');
+const GUESS=[[/tn[-_ ]?300|checklist/i,'checklist'],[/amend|rf ?653/i,'amend'],[/mls/i,'mls'],[/rf ?40[14]|rf ?651|purchase|psa|contract|counter|offer/i,'psa'],[/rf ?20[134]|condition|exemption|disclaimer stat/i,'cond'],
+ [/rf ?302|agency/i,'agency'],[/rf ?304|disclaimer/i,'disclaimer'],[/respa|52[01]|affiliated/i,'respa'],[/rf ?308|wire/i,'wire'],[/rf ?305|personal/i,'personal'],[/301|buyer rep|representation/i,'brep'],
+ [/rf ?208|septic/i,'septic'],[/rf ?209|lead/i,'lead'],[/rf ?62[567]|occupancy|fha|va add/i,'occupancy'],[/rf ?207|impact|adequate/i,'impact']];
+const guessDoc=n=>{for(const [re,k] of GUESS)if(re.test(n))return k;return null};
+const OKTYPES={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',heic:null};
+let PENDING=[]; // dropped files we couldn't match to a doc yet
+async function uploadTo(key,k,file){
+  const ext=(file.name.split('.').pop()||'').toLowerCase(),type=file.type&&Object.values(OKTYPES).includes(file.type)?file.type:OKTYPES[ext];
+  if(!type){toast(`${file.name}: drop PDFs or photos (PNG, JPG)`);return false}
+  if(file.size>20*1024*1024){toast(`${file.name} is over 20 MB`);return false}
+  if(!ASSETS){toast('Uploading needs Editor access, with the page open on claude.ai');return false}
+  try{const r=await ASSETS.upload(file,{type});const x=DSTATE[key]||{},files={...(x.files||{})},docs={...(x.docs||{})};
+    files[k]=[...(files[k]||[]),{id:r.id,name:file.name,size:r.sizeBytes,at:new Date().toISOString()}];docs[k]='in';
+    return await saveDeal(key,{files,docs})}
+  catch(e){toast(e&&e.code==='too_large'?`${file.name} is too large`:e&&e.code==='quota_or_state'?'Storage is full for this page':`${file.name} didn't upload. Try again.`);return false}
+}
+// Files from a drop. Some apps (Gmail in a browser, Mail, a downloads bar) hand over a link or nothing usable instead of a file.
+function filesFrom(dt){
+  let f=[...(dt?.files||[])];
+  if(!f.length&&dt?.items)f=[...dt.items].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+  return f;
+}
+async function handleDrop(key,e,k){
+  const f=filesFrom(e.dataTransfer);
+  if(f.length)return dropFiles(key,f,k);
+  const uri=(e.dataTransfer?.getData('text/uri-list')||e.dataTransfer?.getData('text/plain')||'').split('\n').map(x=>x.trim()).find(x=>/^https:\/\//i.test(x));
+  if(uri){const kk=k||guessDoc(decodeURIComponent(uri));
+    if(kk){const links={...((DSTATE[key]||{}).links||{})};links[kk]=uri;await saveDeal(key,{links});toast('That was a link, not a file, so it was saved as the link for that doc');openDealPage(key,false);return}
+    toast("That was a link, not a file. Drop it onto a doc's row to save it as that doc's link");return}
+  toast("No file came through. Save it to your computer first, then drag it from there, or use pick files");
+}
+// ---- Page splitter: one PDF holding several docs is split into one file per doc. You pick the doc for each form's first page.
+const SPLITLIB={pdf:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',lib:'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'};
+const JSL={};const loadJS=src=>JSL[src]||(JSL[src]=new Promise((ok,no)=>{const t=document.createElement('script');t.src=src;t.onload=ok;t.onerror=()=>{delete JSL[src];no(new Error('load'))};document.head.appendChild(t)}));
+async function pdfTools(){await Promise.all([loadJS(SPLITLIB.pdf),loadJS(SPLITLIB.lib)]);pdfjsLib.GlobalWorkerOptions.workerSrc=SPLITLIB.worker;return pdfjsLib}
+const isPDF=f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf';
+const RFNUM={401:'psa',404:'psa',651:'psa',653:'amend',201:'cond',203:'cond',204:'cond',302:'agency',304:'disclaimer',305:'personal',308:'wire',208:'septic',209:'lead',626:'occupancy',625:'fha',207:'impact'};
+const PGTITLES=[[/wire fraud/i,'wire'],[/confirmation of agency/i,'agency'],[/disclaimer notice/i,'disclaimer'],[/personal interest/i,'personal'],[/affiliated business|respa|additional disclosures statement/i,'respa'],[/buyer representation|exclusive buyer/i,'brep'],[/counter ?offer/i,'psa'],[/purchase and sale agreement/i,'psa'],[/amendment/i,'amend'],[/septic permit/i,'septic'],[/sales\/purchase checklist|tn-?300/i,'checklist']];
+// The doc a page's text points to, when the form number or title can be read. Realtor forms often have scrambled text, so this is only a starting guess.
+function pageDoc(t){const m=t.match(/\bRF\s?-?(\d{3})\b/i);if(m&&RFNUM[m[1]])return RFNUM[m[1]];for(const [re,k] of PGTITLES)if(re.test(t))return k;return null}
+const docShort=k=>{const r=TN300.find(x=>x.k===k);return r?r.t.split(' (')[0].split(':')[0]:k};
+let SPLIT=null;const SPLITQ=[];
+async function readPDF(buf){const lib=await pdfTools();const doc=await lib.getDocument({data:buf.slice(0)}).promise;const det=[];
+  for(let i=1;i<=doc.numPages;i++){try{const pg=await doc.getPage(i),tc=await pg.getTextContent();det.push(pageDoc(tc.items.map(x=>x.str).join(' ')))}catch(e){det.push(null)}}
+  return {doc,det}}
+// A dropped PDF: split it when it has several pages and its name doesn't say which doc it is, or its pages show more than one form.
+async function maybeSplit(key,file){
+  if(!ASSETS)return false;
+  let buf,r;try{buf=await file.arrayBuffer();r=await readPDF(buf)}catch(e){return false}
+  if(r.doc.numPages<2)return false;
+  const distinct=new Set(r.det.filter(Boolean));
+  if(guessDoc(file.name)&&distinct.size<2)return false;
+  openSplitter({key,name:file.name,buf,...r});return true}
+async function openSplitter(job){
+  if(SPLIT){SPLITQ.push(job);toast('Another file is waiting to be split');return}
+  const n=job.doc.numPages,pick=[],manual=[];let last=guessDoc(job.name)||'';
+  for(let i=0;i<n;i++){if(job.det[i]){last=job.det[i];manual[i]=true}pick[i]=last;manual[i]=!!manual[i]}
+  SPLIT={...job,n,pick,manual,thumbs:[],big:-1,bigs:{}};renderSplit();
+  for(let i=0;i<n;i++){if(!SPLIT||SPLIT.doc!==job.doc)return;SPLIT.thumbs[i]=await pageImg(job.doc,i+1,170);const im=document.querySelector(`#splitter img[data-pg="${i}"]`);if(im)im.src=SPLIT.thumbs[i]}
+}
+async function pageImg(doc,num,w){const pg=await doc.getPage(num),v=pg.getViewport({scale:1}),sc=w/v.width,vp=pg.getViewport({scale:sc*(devicePixelRatio>1?2:1)});
+  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c.toDataURL('image/jpeg',.8)}
+function splitGroups(){const g={};SPLIT.pick.forEach((k,i)=>{if(k&&k!=='skip')(g[k]=g[k]||[]).push(i)});return g}
+const pgRange=a=>{const out=[];let s=a[0],p=a[0];for(const x of a.slice(1).concat([null])){if(x===p+1){p=x;continue}out.push(s===p?`${s+1}`:`${s+1}–${p+1}`);s=p=x}return 'p. '+out.join(', ')};
+function renderSplit(){
+  let el=$('#splitter');if(!SPLIT){if(el)el.remove();document.body.classList.remove('noscroll');return}
+  if(!el){el=document.createElement('div');el.id='splitter';el.className='splitter';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Split into docs');document.body.appendChild(el);bindSplit(el)}
+  document.body.classList.add('noscroll');
+  const S=SPLIT,g=splitGroups(),keys=Object.keys(g),opts=k=>`<option value="">Pick a doc…</option>${TN300.map(r=>`<option value="${r.k}"${r.k===k?' selected':''}>${esc(docShort(r.k))}</option>`).join('')}<option value="skip"${k==='skip'?' selected':''}>Leave this page out</option>`;
+  el.innerHTML=`<div class="sp-box">
+   <div class="sp-head"><div><h3>Split into docs</h3><div class="note">${esc(S.name)} · ${S.n} pages. Pick the doc for the first page of each form; the pages after it follow along until you pick another. Tap a page to see it larger.</div></div><button class="btn" data-sp="cancel">Cancel</button></div>
+   <div class="sp-grid">${S.pick.map((k,i)=>`<div class="sp-pg${!k?' blank':''}${k&&k!=='skip'&&(i===0||S.pick[i-1]!==k)?' first':''}${k==='skip'?' skip':''}"><button class="sp-th" data-sp="big" data-i="${i}" aria-label="See page ${i+1} larger"><img data-pg="${i}" alt="" src="${S.thumbs[i]||''}"><span>${i+1}</span></button>
+     <select data-sp-pick="${i}" aria-label="Doc for page ${i+1}">${opts(k)}</select><small>${!k?'<em>Needs a doc</em>':k==='skip'?'Left out':(i===0||S.pick[i-1]!==k)?'<b>Starts this doc</b>':'Continues from page '+i}${S.det[i]?' · read from the page':''}</small></div>`).join('')}</div>
+   <div class="sp-foot"><div class="sp-sum">${keys.length?keys.map(k=>`<span><b>${esc(docShort(k))}</b> ${pgRange(g[k])}</span>`).join(''):'<span>Pick a doc for the first page.</span>'}</div>
+    <button class="btn primary" data-sp="save">Save ${keys.length} doc${keys.length===1?'':'s'}</button></div>
+   ${S.big>=0?`<div class="sp-big"><div class="sp-bar"><button class="btn" data-sp="prev"${S.big?'':' disabled'}>‹ Page ${S.big}</button><b>Page ${S.big+1} of ${S.n}</b><button class="btn" data-sp="next"${S.big<S.n-1?'':' disabled'}>Page ${S.big+2} ›</button><button class="btn" data-sp="close">Close</button></div><div class="sp-img">${S.bigs[S.big]?`<img alt="Page ${S.big+1}" src="${S.bigs[S.big]}">`:'<div class="note">Loading…</div>'}</div></div>`:''}
+  </div>`;
+}
+async function showBig(i){const S=SPLIT;if(!S)return;S.big=i;renderSplit();if(!S.bigs[i]){S.bigs[i]=await pageImg(S.doc,i+1,900);if(SPLIT===S&&S.big===i)renderSplit()}}
+function closeSplit(){const S=SPLIT;SPLIT=null;renderSplit();if(S)openDealPage(S.key,false);const nx=SPLITQ.shift();if(nx)openSplitter(nx)}
+function bindSplit(el){
+  el.addEventListener('change',e=>{const sel=e.target.closest('[data-sp-pick]');if(!sel||!SPLIT)return;const i=+sel.dataset.spPick,S=SPLIT;S.pick[i]=sel.value;S.manual[i]=true;for(let j=i+1;j<S.n&&!S.manual[j];j++)S.pick[j]=sel.value;renderSplit()});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(!b||!SPLIT)return;const a=b.dataset.sp;
+    if(a==='cancel')closeSplit();else if(a==='big')showBig(+b.dataset.i);else if(a==='close'){SPLIT.big=-1;renderSplit()}
+    else if(a==='prev')showBig(SPLIT.big-1);else if(a==='next')showBig(SPLIT.big+1);else if(a==='save')saveSplit()});
+}
+addEventListener('keydown',e=>{if(!SPLIT)return;if(e.key==='Escape'){if(SPLIT.big>=0){SPLIT.big=-1;renderSplit()}else closeSplit()}
+  else if(SPLIT.big>=0&&e.key==='ArrowLeft'&&SPLIT.big>0)showBig(SPLIT.big-1);else if(SPLIT.big>=0&&e.key==='ArrowRight'&&SPLIT.big<SPLIT.n-1)showBig(SPLIT.big+1)});
+async function saveSplit(){
+  const S=SPLIT,g=splitGroups(),base=S.name.replace(/\.pdf$/i,'').replace(/[\\/:*?"<>|]+/g,'-');
+  const blank=S.pick.findIndex(k=>!k);
+  if(blank>=0){const sel=$(`#splitter [data-sp-pick="${blank}"]`);if(sel){sel.scrollIntoView({block:'center',behavior:'smooth'});sel.focus()}toast(`Page ${blank+1} needs a doc, or choose "Leave this page out"`);return}
+  if(!Object.keys(g).length){toast('Pick a doc for at least one page');return}const btn=$('#splitter [data-sp="save"]');if(btn){btn.disabled=true;btn.textContent='Saving…'}
+  let n=0;try{const src=await PDFLib.PDFDocument.load(S.buf,{ignoreEncryption:true});
+    for(const [k,idx] of Object.entries(g)){const out=await PDFLib.PDFDocument.create();(await out.copyPages(src,idx)).forEach(p=>out.addPage(p));
+      if(btn)btn.textContent=`Saving ${n+1} of ${Object.keys(g).length}…`;
+      const file=new File([await out.save()],`${base} - ${docShort(k).replace(/[\\/:*?"<>|]+/g,'-')}.pdf`,{type:'application/pdf'});if(await uploadTo(S.key,k,file))n++}}
+  catch(e){toast("Couldn't split that PDF. It may be locked; try printing it to a new PDF first.");if(btn){btn.disabled=false;btn.textContent='Save'}return}
+  if(S.from&&n===Object.keys(g).length){const x=DSTATE[S.key]||{},files={...(x.files||{})};files[S.from.k]=(files[S.from.k]||[]).filter(f=>f.id!==S.from.id);await saveDeal(S.key,{files})}
+  toast(`${n} doc${n===1?'':'s'} saved from ${S.name}`);closeSplit()}
+// Split a PDF already on the deal (from the Docs table).
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-split]');if(!b)return;const [k,id]=b.dataset.split.split('|'),key=DEALKEY;
+  const f=((DSTATE[key]||{}).files?.[k]||[]).find(x=>x.id===id);if(!f)return;toast('Opening pages…');
+  try{const buf=await (await fetch('/_blob/'+id)).arrayBuffer();const r=await readPDF(buf);openSplitter({key,name:f.name,buf,...r,from:{k,id}})}
+  catch(err){toast("Couldn't open that file to split it")}});
+async function dropFiles(key,list,k){
+  if(list.length)toast(`Uploading ${list.length} file${list.length===1?'':'s'}…`);
+  let n=0;for(const f of list){if(!k&&isPDF(f)&&await maybeSplit(key,f))continue;const kk=k||guessDoc(f.name);if(kk){if(await uploadTo(key,kk,f))n++}else PENDING.push(f)}
+  if(n)toast(`${n} file${n===1?'':'s'} added`);if(!SPLIT)openDealPage(key,false);
+}
+// What the contract-reading skill found in the bound contract (saved as deals/<key>.contract).
+// "Needs your attention" for one deal, at the top of the right column.
+function attnHTML(d){const a=dealAttention(d);
+  return `<div class="attn${a.length?'':' clear'}"><div class="ahead"><b>Needs your attention</b>${a.length?`<span class="acount">${a.length}</span>`:''}</div>
+   ${a.length?`<ul>${a.map(x=>`<li class="${x.warn?'warn':x.flag?'flag':''}"><span>${x.flag?'⚑ ':''}${esc(x.t)}</span>${x.docs?'<button class="lnk" data-dt="docs">Docs tab</button>':''}</li>`).join('')}</ul>`:'<p>Nothing needs you right now.</p>'}</div>`}
+function contractHTML(d){
+  const c=(DSTATE[d.key]||{}).contract;
+  if(!c)return `<div class="hand"><b>Contract</b><div class="note">Drop the signed contract on the Docs tab, then ask Claude to read it. It fills in the price, dates, earnest money, title, seller and the other agent here.</div><button class="btn" data-copy-read="1" style="justify-self:start;margin-top:6px;min-height:36px">Copy the request for Claude</button></div>`;
+  const dt=c.dates||{},f=(k,v,w)=>v?`<div class="${w?'w':''}"><span>${k}</span><b>${esc(v)}</b></div>`:'';
+  const dates=[['Binding agreement',c.binding_date],['Earnest money due',dt.earnest_due],['Loan application due',dt.loan_app_due],['Appraisal ordered by',dt.appraisal_due],['Feasibility ends',dt.feasibility_end],['Closing',c.closing_date]].filter(x=>x[1]);
+  return `<div class="hand cbox"><b>From the contract</b>
+   ${dates.length?`<ul class="kd">${dates.map(([k,v])=>`<li><span>${k}</span><b>${esc(shortD(v))}</b><small>${esc(inDays(v))}</small></li>`).join('')}</ul>`:''}
+   <div class="cf">${f('Price',c.price!=null?money(c.price):'')}${f('Earnest money',c.earnest!=null?money(c.earnest)+(c.earnest_holder?' at '+String(c.earnest_holder).split(',')[0]:''):'')}
+    ${f('Seller',c.seller)}${f('Buyer',c.buyer)}${f('Financing',c.financing)}${f('Appraisal',c.appraisal)}${f('Feasibility',c.feasibility_days?c.feasibility_days+' days':'')}
+    ${f('Title expenses',c.title_paid_by)}${f('Possession',c.possession)}${f('MLS #',c.mls)}${f('Parcel',c.parcel)}
+    ${f("Seller's agent",[c.seller_agent?.name,c.seller_agent?.firm].filter(Boolean).join(', '),1)}${f("Buyer's closing agency",c.buyer_closing_agency,1)}${f("Seller's closing agency",c.seller_closing_agency,1)}${f('Special stipulations',c.stipulations,1)}</div>
+   ${(c.flags||[]).length?`<div class="note">${plural(c.flags.length,'flag')} from reading it are under Needs your attention.</div>`:''}
+   <div class="note">Read by Claude${c.read_at?' on '+esc(shortD(String(c.read_at).slice(0,10))):''}${c.source?' from '+esc(c.source):''}. Check it against the contract before relying on it.</div></div>`;
+}
+const readRequest=d=>`Read the bound contract for ${d.address} and fill in the deal on the Lot Pipeline (deal ${d.key}). Use the contract file on its Docs tab, or find the executed contract in Gmail. Don't send anything.`;
+const docCount=d=>{const live=TN300.filter(x=>docState(d,x)!=='na');return `${live.filter(x=>docState(d,x)==='in').length} of ${live.length}`};
+// Docs tab: every doc with who provides it, a link to the file, and the email requests the deal skills draft.
+function docsTabHTML(d,lot){
+  const x=DSTATE[d.key]||{},ag=x.agent||(x.contract&&x.contract.seller_agent)||{},links=x.links||{},sent=x.sent||{},files=x.files||{};
+  const rows=TN300.map(r=>({...r,st:docState(d,r)})),need=rows.filter(r=>r.st==='need'),fromThem=need.filter(r=>r.from!=='us');
+  return `<div class="dcard docstab">
+   <div class="dtop"><div class="agent"><div class="dsec">Other agent (seller's side)</div>
+    <div class="agc"><input id="agName" placeholder="Name" aria-label="Agent name" value="${esc(ag.name||'')}"><input id="agPhone" placeholder="Phone" aria-label="Agent phone" value="${esc(ag.phone||'')}">
+     <input id="agEmail" type="email" placeholder="Email" aria-label="Agent email" value="${esc(ag.email||'')}"><button class="btn" id="agSave">Save</button></div></div>
+   <div class="dropzone" id="dropZone" tabindex="0" role="button" aria-label="Add files">
+    <b>Drag and drop signed docs here</b><span>PDFs or photos. Files are matched to the right doc by name (RF404, RF302, Wire Fraud…), or drop a file straight onto a doc's row below.</span>
+    <span class="dz-alt">or <u>pick files</u></span><input type="file" id="dzInput" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" hidden>
+    ${ASSETS?'':'<span class="dz-off">Uploading needs Editor access, with the page open on claude.ai.</span>'}</div>
+   </div>
+   <div class="dactions">
+    <div class="hand"><b>Ask the other agent for what's missing</b><div class="note">${fromThem.length?`${fromThem.length} doc${fromThem.length===1?'':'s'} from the seller's side: ${esc(fromThem.map(r=>r.t.split(' (')[0]).join(', '))}.`:'Nothing missing from the seller\'s side.'}</div>
+     <button class="btn" data-copy="request"${fromThem.length?'':' disabled'}>Copy the request for Claude</button></div>
+    <div class="hand"><b>Send our signed docs to the other agent</b><div class="note">Docs marked in that we provide: ${esc(rows.filter(r=>r.st==='in'&&r.from!=='seller').map(r=>r.t.split(' (')[0]).join(', ')||'none yet')}.</div>
+     <button class="btn" data-copy="send">Copy the request for Claude</button></div>
+    <div class="hand"><b>Read the contract into this deal</b><div class="note">${((DSTATE[d.key]||{}).files||{}).psa?.length?'Contract file is here.':'Drop the signed contract here first, or Claude looks for it in Gmail.'} Fills in price, dates, earnest money, title, seller and the other agent.</div>
+     <button class="btn" data-copy="read">Copy the request for Claude</button></div>
+    <div class="hand"><b>Submit the packet to Benchmark</b><div class="note">${need.length?`${need.length} still needed before it's complete.`:'Everything is in. Ready to submit.'}</div>
+     <button class="btn" data-copy="packet">Copy the request for Claude</button></div>
+   </div>
+   <div class="note" id="copyNote" style="padding:0 20px"></div>
+   ${PENDING.length?`<div class="pending"><div class="dsec">Which doc is this?</div>${PENDING.map((f,i)=>`<div class="prow"><span>${esc(f.name)}</span><select data-pend="${i}"><option value="">Pick a doc…</option>${TN300.map(r=>`<option value="${r.k}">${esc(r.t.split(' (')[0])}</option>`).join('')}</select><button class="lnk" data-drop-pend="${i}">Skip</button></div>`).join('')}</div>`:''}
+   <div class="ctab doctable"><table><thead><tr><th></th><th>Doc</th><th>From</th><th>File</th><th>Emailed</th><th></th></tr></thead><tbody id="docTable">
+    ${rows.map(r=>`<tr class="${r.st}" data-row="${r.k}"><td><button class="dk" data-doc="${r.k}" aria-pressed="${r.st==='in'}" aria-label="${r.st==='in'?'Received':'Mark received'}"></button></td>
+     <td class="dt">${esc(r.t)}${r.need==='opt'?' <em>if applicable</em>':''}</td><td>${FROM[r.from]||''}</td>
+     <td class="files">${(files[r.k]||[]).map(f=>`<a href="/_blob/${esc(f.id)}" target="_blank" rel="noopener" title="${esc(f.name)}">📄 ${esc(f.name)}</a>${/\.pdf$/i.test(f.name)&&ASSETS?` <button class="lnk" data-split="${r.k}|${esc(f.id)}">Split pages</button>`:''}`).join('')}${safe(links[r.k])?`<a href="${esc(links[r.k])}" target="_blank" rel="noopener">Link ↗</a> <button class="lnk" data-link="${r.k}">Change link</button>`:`<button class="lnk" data-link="${r.k}">${(files[r.k]||[]).length?'Add link':'Add link'}</button>`}</td>
+     <td class="dim">${sent[r.k]?esc(shortD(sent[r.k])):'—'}</td>
+     <td><button class="nab" data-na="${r.k}">${r.st==='na'?'N/A':'Not needed'}</button></td></tr>`).join('')}</tbody></table></div>
+   <p class="note" style="padding:0 20px 18px">Emails are drafted in the Bison Gmail for a person to send; nothing goes out on its own. Add a link to each file (Transaction Desk, Drive or Gmail) so the skills can attach it.</p></div>`;
+}
+function docRequest(kind,d){
+  const x=DSTATE[d.key]||{},ag=x.agent||{},links=x.links||{},rows=TN300.map(r=>({...r,st:docState(d,r)}));
+  const who=ag.name?`${ag.name}${ag.email?' ('+ag.email+')':''}`:'the listing agent';
+  if(kind==='read')return readRequest(d);
+  if(kind==='request'){const L=rows.filter(r=>r.st==='need'&&r.from!=='us');return `Draft an email in Gmail to ${who} about ${d.address}, asking for: ${L.map(r=>r.t).join('; ')}. Keep it short and friendly. Draft only, don't send.`}
+  if(kind==='send'){const L=rows.filter(r=>r.st==='in'&&r.from!=='seller');const files=x.files||{};return `Draft an email in Gmail to ${who} about ${d.address} with our signed docs attached: ${L.map(r=>r.t+((files[r.k]||[]).length?' [files on the Lot Pipeline deal page: '+files[r.k].map(f=>f.name).join(', ')+']':'')+(links[r.k]?' ['+links[r.k]+']':'')).join('; ')||'(none marked in yet)'}. Draft only, don't send.`}
+  return `Assemble the Benchmark TN-300 compliance packet for ${d.address} in Paperless Pipeline order (prep-benchmark-pipeline-packet). Docs in: ${rows.filter(r=>r.st==='in').map(r=>r.t+(links[r.k]?' ['+links[r.k]+']':'')).join('; ')||'none'}. Still needed: ${rows.filter(r=>r.st==='need').map(r=>r.t).join('; ')||'none'}. Stage it for review; don't submit.`;
+}
+function docsHTML(d,lot){
+  const rows=TN300.map(x=>({...x,st:docState(d,x)})),live=rows.filter(r=>r.st!=='na'),got=live.filter(r=>r.st==='in').length;
+  const a=String(d.address||''),m=a.match(/,\s*([^,]+?),?\s*(?:TN)?\s*(\d{5})?\s*$/i)||[];
+  const f=[['Street address',a.split(',')[0]],['MLS #',lot&&lot.mls],['City',m[1]],['ZIP',m[2]],['Closing date',d.close&&shortD(d.close)],['Binding agreement date',d.since&&shortD(d.since)],['Sales price',d.price&&money(d.price)],['Represents','Buyer'],['Benchmark agent','Allen Dixon'],['Office','Mt Juliet']];
+  const miss=f.filter(x=>!x[1]).length;
+  return `<section class="docs" aria-label="Needed docs"><div class="dsec">Needed docs · Benchmark TN-300</div>
+   <div class="dprog"><b>${got} of ${live.length}</b> in${got===live.length?' · ready to submit':''} · <button class="lnk" data-dt="docs">Open the Docs tab</button><div class="bar"><i style="width:${live.length?got/live.length*100:0}%"></i></div></div>
+   <ul class="doclist" id="docList">${rows.map(r=>`<li class="${r.st}" data-row="${r.k}"><button class="dk" data-doc="${r.k}" aria-label="${r.st==='in'?'Received':'Mark received'}" aria-pressed="${r.st==='in'}"></button><span>${esc(r.t)}${r.need==='opt'?' <em>if applicable</em>':''}</span><button class="nab" data-na="${r.k}" title="${r.st==='na'?'Needed for this deal':"Doesn't apply to this deal"}">${r.st==='na'?'N/A':'Not needed'}</button></li>`).join('')}</ul>
+   <div class="dsec" style="margin-top:14px">Checklist fields${miss?` · <span class="miss">${miss} missing</span>`:''}</div>
+   <div class="kvs">${f.map(([k,v])=>`<div>${k}</div><div>${v?esc(v):'<span class="miss">missing</span>'}</div>`).join('')}</div>
+   <p class="note">Submit in this order as one combined PDF to SubmitDocs@BenchmarkRealtyTN.com, or through Transaction Desk. Ask Claude to put the packet together. Benchmark's own Purchase and Sale Agreement (#302) makes the RF302, RF304, RF308 and RF305 unnecessary.</p></section>`;
+}
+const daysTo=d=>{if(!d)return null;const t=new Date(d+'T12:00:00'),n=new Date();n.setHours(12,0,0,0);return Math.round((t-n)/864e5)};
+const inDays=d=>{const n=daysTo(d);return n==null||isNaN(n)?'':n===0?'today':n>0?`in ${n}d`:`${-n}d ago`};
+const STLABEL={contract:'Under contract',counter:'Counter offer',offer:'Offer out',closed:'Closed'};
+async function saveDeal(key,patch){
+  const cur={...(DSTATE[key]||{}),...patch,updated_at:new Date().toISOString()};DSTATE[key]=cur;
+  if(!DB){toast("Changes can't be saved in this view. Open the page on claude.ai while signed in.");return false}
+  try{await DB.doc('deals/'+key).set(cur);return true}catch(e){toast("That didn't save. Try again.");return false}
+}
+function openDealPage(key,push=true){
+  const d=allDeals().find(x=>x.key===key);if(!d){closeDealPage();return}
+  DEALKEY=key;HOME=false;document.querySelector('main').classList.remove('homemode');closeLot();renderNav();
+  if(push&&location.hash!=='#deal-'+key)try{history.replaceState(null,'','#deal-'+key)}catch(e){}
+  document.querySelector('main').classList.add('dealmode');
+  const done=d.todos.filter(t=>t.done).length,lot=ALL.find(l=>dkey(l.a)===key);
+  const stepBtn=d.st==='offer'||d.st==='counter'?'<button class="btn primary dstep" id="dStep" data-to="contract">Mark as under contract</button>':d.st==='contract'?'<button class="btn primary dstep" id="dStep" data-to="closed">Mark as closed</button>':'';
+  $('#dealview').innerHTML=`<div class="dhead"><button class="linkback" id="dBack">← All lots</button>${stepBtn}
+    <div class="dtitle"><h2>${esc(d.name)}</h2>${EMBLEM[d.st]||''}<span class="pill ${d.st==='contract'?'pass':'flag'}">${esc(STLABEL[d.st]||d.label||'')}</span>${d.sub?`<span class="note">${esc(d.sub)}</span>`:''}</div>
+    <div class="meta">${d.address&&d.address!==d.name?esc(d.address)+' · ':''}${d.price?money(d.price)+' · ':''}${esc(d.title||'Title company not set')}${d.lender?' · '+esc(d.lender):''}</div>
+    <div class="tabs dtabs" role="tablist"><button data-dt="overview" role="tab" class="${DTAB==='overview'?'on':''}">Overview</button><button data-dt="docs" role="tab" class="${DTAB==='docs'?'on':''}">Docs<span class="n">${docCount(d)}</span></button></div></div>
+   ${DTAB==='docs'?docsTabHTML(d,lot):''}<div class="dlayout"${DTAB==='docs'?' hidden':''}><div class="dcard">
+    <div class="drow"><div><span>Closing</span><b>${d.close?esc(shortD(d.close)):'—'}</b><small>${esc(inDays(d.close))}</small></div>
+     <div><span>${d.st==='contract'?'Under contract since':'Offer date'}</span><b>${d.since?esc(shortD(d.since)):'—'}</b><small>${esc(inDays(d.since))}</small></div>
+     <div><span>Purchase price</span><b>${money(d.price)}</b><small>${lot&&lot.p?'listed '+money(lot.p):''}</small></div>
+     <div><span>To-dos</span><b>${done} of ${d.todos.length}</b><small>${done===d.todos.length?'all done':''}</small></div></div>
+    <div class="dgrid">
+     <div><div class="dsec">To-do</div><ul class="todo" id="todo">${d.todos.map((t,i)=>`<li class="${t.done?'done':''}"><button class="tick" data-t="${i}" aria-pressed="${t.done}" aria-label="${t.done?'Mark not done':'Mark done'}"></button><span>${esc(t.t)}</span><button class="tdel" data-del="${i}" aria-label="Remove this to-do">×</button></li>`).join('')}</ul>
+      <label class="addtodo">+ <input id="newTodo" placeholder="Add a to-do and press Enter"></label></div>
+     <div class="dside">
+      <div><div class="dsec">Notes</div><textarea id="dNotes" rows="4" placeholder="No notes">${esc(d.notes)}</textarea></div>
+      ${d.note?`<div><div class="dsec">From the Deal Tracker</div><p class="dnote">${esc(d.note)}</p></div>`:''}
+      <div class="hand"><b>Deal details</b><div class="dform" id="dForm" hidden>
+        <label>Purchase price<input id="fPrice" type="number" inputmode="decimal" value="${esc(d.price??'')}"></label>
+        <label>Closing date<input id="fClose" type="date" value="${esc(d.close||'')}"></label>
+        <label>${d.st==='contract'?'Under contract since':'Offer date'}<input id="fSince" type="date" value="${esc(d.since||'')}"></label>
+        <label>Title company<input id="fTitle" value="${esc(d.title||'')}"></label>
+        <label>Lender<input id="fLender" value="${esc(d.lender||'')}"></label>
+        <label>Status<select id="fStatus">${['offer','counter','contract'].map(x=>`<option value="${x}"${d.st===x?' selected':''}>${STLABEL[x]}</option>`).join('')}</select></label>
+        <button class="btn primary" id="fSave">Save details</button></div>
+       <div class="kvs" id="dKv"><div>Title</div><div>${esc(d.title||'—')}</div><div>Lender</div><div>${esc(d.lender||'—')}</div></div></div>
+      <div class="acts">${lot?'<button class="btn" id="dLot">Open the lot</button>':''}<button class="btn" id="dEdit">Edit</button><button class="linkdanger" id="dRemove">Remove</button></div>
+      <p class="note">Remove hides a deal that shouldn't be there. To close a deal, use the button at the top right.</p>
+     </div></div></div><section class="dright" aria-label="Deal summary">${attnHTML(d)}${contractHTML(d)}</section></div>
+   ${DTAB==='docs'?'':`<div class="dbottom">${docsHTML(d,lot)}</div>`}`;
+  const D=()=>allDeals().find(x=>x.key===key);
+  $('#dBack').onclick=closeDealPage;
+  $('#todo').onclick=async e=>{const t=e.target.closest('[data-t]'),del=e.target.closest('[data-del]');const todos=D().todos.map(x=>({...x}));
+    if(t){todos[+t.dataset.t].done=!todos[+t.dataset.t].done}else if(del){todos.splice(+del.dataset.del,1)}else return;
+    await saveDeal(key,{todos});openDealPage(key,false)};
+  $('#newTodo').onkeydown=async e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;e.preventDefault();
+    await saveDeal(key,{todos:[...D().todos,{t:v,done:false}]});openDealPage(key,false);$('#newTodo').focus()};
+  $('#dealview').querySelectorAll('[data-copy-read]').forEach(b=>b.onclick=async()=>{const t=readRequest(D());try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into a chat with Claude.')}catch(e){toast(t)}});
+  $('#dealview').querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{DTAB=b.dataset.dt;openDealPage(key,false)});
+  const dtab=$('#docTable');
+  if(dtab){
+    const docClick=async e=>{const b=e.target.closest('[data-doc]'),n=e.target.closest('[data-na]'),lk=e.target.closest('[data-link]');
+      if(lk){const k=lk.dataset.link,cur=((DSTATE[key]||{}).links||{})[k]||'';const td=lk.closest('td');
+        td.innerHTML=`<input class="lin" placeholder="https://…" value="${esc(cur)}"><button class="lnk">Save</button>`;const inp=td.querySelector('input');inp.focus();
+        const done=async()=>{const v=inp.value.trim();if(v&&!safe(v)){toast('Paste a link that starts with https://');return}const links={...((DSTATE[key]||{}).links||{})};if(v)links[k]=v;else delete links[k];await saveDeal(key,{links});openDealPage(key,false)};
+        td.querySelector('button').onclick=done;inp.onkeydown=ev=>{if(ev.key==='Enter')done()};return}
+      if(!b&&!n)return;const docs={...((DSTATE[key]||{}).docs||{})},x=TN300.find(z=>z.k===(b||n).dataset[b?'doc':'na']),st=docState(D(),x);
+      docs[x.k]=b?(st==='in'?'need':'in'):(st==='na'?'need':'na');await saveDeal(key,{docs});openDealPage(key,false)};
+    dtab.onclick=docClick;
+    const dz=$('#dropZone'),inp=$('#dzInput');
+    const stop=e=>{e.preventDefault();e.stopPropagation()};
+    dz.onclick=()=>inp.click();dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
+    inp.onchange=()=>{if(inp.files.length)dropFiles(key,[...inp.files])};
+    ['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{stop(e);dz.classList.add('over')}));
+    ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{stop(e);dz.classList.remove('over')}));
+    dz.addEventListener('drop',e=>handleDrop(key,e));
+    dtab.querySelectorAll('tr[data-row]').forEach(tr=>{
+      tr.addEventListener('dragover',e=>{stop(e);tr.classList.add('over')});tr.addEventListener('dragleave',()=>tr.classList.remove('over'));
+      tr.addEventListener('drop',e=>{stop(e);tr.classList.remove('over');handleDrop(key,e,tr.dataset.row)})});
+    $('#dealview').querySelectorAll('[data-pend]').forEach(sel=>sel.onchange=async()=>{const i=+sel.dataset.pend,f=PENDING[i];if(!sel.value||!f)return;PENDING.splice(i,1);if(await uploadTo(key,sel.value,f))toast('File added');openDealPage(key,false)});
+    $('#dealview').querySelectorAll('[data-drop-pend]').forEach(b=>b.onclick=()=>{PENDING.splice(+b.dataset.dropPend,1);openDealPage(key,false)});
+    $('#agSave').onclick=async()=>{if(await saveDeal(key,{agent:{name:$('#agName').value.trim(),email:$('#agEmail').value.trim(),phone:$('#agPhone').value.trim()}}))toast('Contact saved')};
+    $('#dealview').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=docRequest(b.dataset.copy,D());try{await navigator.clipboard.writeText(t);$('#copyNote').textContent='Copied. Paste it into a chat with Claude.'}catch(err){$('#copyNote').textContent=t}});
+  }
+  if($('#docList'))$('#docList').onclick=async e=>{const b=e.target.closest('[data-doc]'),n=e.target.closest('[data-na]');if(!b&&!n)return;
+    const cur=D(),docs={...((DSTATE[key]||{}).docs||{}),from:'seller'},x=TN300.find(z=>z.k===(b||n).dataset[b?'doc':'na']),st=docState(cur,x);
+    docs[x.k]=b?(st==='in'?'need':'in'):(st==='na'?'need':'na');await saveDeal(key,{docs});openDealPage(key,false)};
+  $('#dNotes').onchange=async e=>{if(await saveDeal(key,{notes:e.target.value}))toast('Notes saved')};
+  $('#dEdit').onclick=()=>{$('#dForm').hidden=!$('#dForm').hidden;$('#dKv').hidden=!$('#dForm').hidden};
+  $('#fSave').onclick=async()=>{const n=v=>v===''?null:+v;if(await saveDeal(key,{price:n($('#fPrice').value),close:$('#fClose').value||null,since:$('#fSince').value||null,title:$('#fTitle').value.trim()||null,lender:$('#fLender').value.trim()||null,status:$('#fStatus').value})){toast('Details saved');openDealPage(key,false)}};
+  {const b=$('#dStep');if(b)b.onclick=async()=>{
+    if(b.dataset.to==='contract'){const x=DSTATE[key]||{};if(await saveDeal(key,{status:'contract',since:x.since||localDate()})){toast('Marked under contract. Drop the bound contract on the Docs tab, or use Start new contract on Home so Claude reads it.');openDealPage(key,false)}return}
+    if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to mark closed';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Mark as closed'}},4000);return}
+    if(await saveDeal(key,{status:'closed',closed_at:localDate()})){toast("Closed. It's off the Deals list.");closeDealPage()}}}
+  if($('#dClosed'))$('#dClosed').onclick=async()=>{if(await saveDeal(key,{status:'closed',closed_at:localDate()})){toast("Closed. It's off the Deals list.");closeDealPage()}};
+  $('#dRemove').onclick=async()=>{const b=$('#dRemove');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to remove';return}
+    if(await saveDeal(key,{removed:true})){toast('Removed from the Deals list');closeDealPage()}};
+  const lb=$('#dLot');if(lb)lb.onclick=()=>{closeDealPage();openLot(lot)};
+  document.querySelector('main').scrollTo(0,0);window.scrollTo(0,0);
+}
+// ===== Home: where deals stand, and things to do (with what Claude found in email)
+let HOME=false,INBOX={},HOMEDOC={};
+const HOMEICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>';
+const WATCH_TIMES='weekdays at 8:52 and 11:52 a.m., and 2:52 and 5:52 p.m.';
+function openHome(push=true){HOME=true;if(DEALKEY){DEALKEY=null;document.querySelector('main').classList.remove('dealmode');$('#dealview').innerHTML=''}
+  closeLot();document.querySelector('main').classList.add('homemode');if(location.hash!=='#home')try{history.replaceState(null,'','#home')}catch(e){}renderHome();renderNav();scrollTo(0,0)}
+function leaveHome(){if(!HOME)return;HOME=false;document.querySelector('main').classList.remove('homemode');if(location.hash==='#home')try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+const offerOut=d=>d.st==='counter'||(d.st==='offer'&&(!d.offer||d.offer.status==='sent'));
+const offerPrep=d=>d.st==='offer'&&d.offer&&(d.offer.status==='requested'||d.offer.status==='prepared');
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function dealAttention(d){
+  const out=[],x=DSTATE[d.key]||{},c=x.contract||{},dt=c.dates||{},when=n=>n===0?'today':n===1?'tomorrow':'in '+n+' days';
+  if(d.st==='contract'&&d.close){const n=daysTo(d.close);if(n<0)out.push({warn:1,home:1,t:`Closing date has passed (${shortD(d.close)}). Confirm the new date.`});else if(n<=7)out.push({home:1,t:`Closes ${when(n)} (${shortD(d.close)}).`})}
+  if(d.st==='contract'&&!d.close)out.push({t:'No closing date yet.'});
+  if(d.st==='contract')for(const [lab,v] of [['Earnest money is due',dt.earnest_due],['Loan application is due',dt.loan_app_due],['Appraisal must be ordered',dt.appraisal_due],['Feasibility period ends',dt.feasibility_end]]){const n=v?daysTo(v):null;if(n!=null&&n>=0&&n<=5)out.push({home:1,t:`${lab} ${when(n)} (${shortD(v)}).`})}
+  if(d.st==='counter')out.push({home:1,t:'Counter offer to answer.'});
+  if(d.offer&&d.offer.status==='prepared')out.push({home:1,t:'The RF404 is ready for you to review and send.'});
+  if(d.st==='contract'){const n=TN300.filter(r=>docState(d,r)==='need').length;if(n)out.push({home:1,docs:1,t:`${plural(n,'doc')} still needed for the Benchmark packet.`})}
+  if(d.st==='contract'&&!d.title)out.push({t:'Title company not set.'});
+  if((d.st==='contract'||d.st==='counter')&&!(x.agent&&(x.agent.email||x.agent.phone)))out.push({t:"No contact for the other agent yet. Add it on the Docs tab.",docs:1});
+  (c.flags||[]).forEach(f=>out.push({flag:1,t:f}));
+  return out}
+function homeTodos(open){
+  const out=[];
+  Object.entries(INBOX).filter(([,x])=>x&&x.status==='open').sort((a,b)=>String(b[1].received||'').localeCompare(String(a[1].received||''))).forEach(([id,x])=>out.push({mail:id,x}));
+  for(const d of open)for(const a of dealAttention(d))if(a.home)out.push({...a,t:`${d.name}: ${a.t}`,deal:d.key});
+  return out}
+const MAILHEAD={contract:a=>`I noticed a new contract came in for ${a}. Let's set it up.`,counter:a=>`A counter offer came in for ${a}. Let's update the deal.`,amendment:a=>`An amendment came in for ${a}. Let's add it to the deal.`};
+function renderHome(){
+  const el=$('#homeview');if(!el)return;
+  const open=allDeals().filter(d=>!d.gone),uc=open.filter(d=>d.st==='contract'),out=open.filter(offerOut),prep=open.filter(offerPrep),ctr=out.filter(d=>d.st==='counter').length;
+  const soon=uc.filter(d=>d.close&&daysTo(d.close)>=0&&daysTo(d.close)<=30),next=uc.filter(d=>d.close&&daysTo(d.close)>=0).sort((a,b)=>a.close.localeCompare(b.close))[0];
+  const todos=homeTodos(open),mine=(HOMEDOC.todos&&HOMEDOC.todos.items)||[],watch=HOMEDOC.watch||{};
+  const row=d=>`<button class="hrow" data-hdeal="${esc(d.key)}"><span><b>${esc(d.name)}</b><small>${d.st==='contract'?(d.close?(daysTo(d.close)<0?`Closing date passed (${esc(shortD(d.close))})`:`Closes ${esc(shortD(d.close))} · ${esc(inDays(d.close))}`):'No closing date yet'):esc(d.sub||'')}${d.price?' · '+money(d.price):''}</small></span>${EMBLEM[d.st]||''}</button>`;
+  el.innerHTML=`<div class="hhead"><div><h2>Dashboard</h2><div class="note">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div><button class="btn primary" id="ncStart">+ Start new contract</button></div>
+   <div class="htiles">
+    <div class="tile key"><span>Under contract</span><b>${uc.length}</b><small>${next?`Next closing: ${esc(next.name)}, ${esc(shortD(next.close))}`:'No upcoming closings'}</small></div>
+    <div class="tile"><span>Offers out</span><b>${out.length}</b><small>${ctr?plural(ctr,'counter offer')+' to answer':'Waiting to hear back'}</small></div>
+    <div class="tile"><span>Offers being prepped</span><b>${prep.length}</b><small>Saved from a lot, not sent yet</small></div>
+    <div class="tile"><span>Closing in 30 days</span><b>${soon.length}</b><small>${soon.length?esc(soon.map(d=>d.name).join(', ')):'None'}</small></div></div>
+   <div class="hgrid hgrid2">
+    <div class="hcol2">
+     <div class="dcard hcol"><div class="dsec">Under contract · ${uc.length}</div>${uc.map(row).join('')||'<div class="note">None right now.</div>'}</div>
+     <div class="dcard hcol"><div class="dsec">Offers out · ${out.length}</div>${out.map(row).join('')||'<div class="note">None right now.</div>'}
+      ${prep.length?`<div class="dsec" style="margin-top:12px">Being prepped · ${prep.length}</div>${prep.map(row).join('')}`:''}</div></div></div>
+   ${starredHTML()}`;
+}
+function mailItem(id,x){
+  const a=x.address||x.contract?.address||'a lot',head=(MAILHEAD[x.type]||(a=>`This email looks like a contract for ${a}. Let's check it.`))(a);
+  return `<li class="mail"><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><div class="mbody"><b>${esc(head)}</b>${x.summary?`<p>${esc(x.summary)}</p>`:''}
+   <small>${esc([x.from,x.subject,x.received&&shortD(String(x.received).slice(0,10))].filter(Boolean).join(' · '))}</small>
+   <div class="macts"><button class="btn primary" data-setup="${esc(id)}">Set it up</button><button class="btn" data-dismiss="${esc(id)}">Not a contract</button>${safe(x.gmailUrl)?`<a class="lnk" href="${esc(x.gmailUrl)}" target="_blank" rel="noopener">Open the email ↗</a>`:''}</div></div></li>`}
+async function saveHomeTodos(items){HOMEDOC.todos={items};renderHome();if(!DB){toast("Changes can't be saved in this view. Open the page on claude.ai while signed in.");return}
+  try{await DB.doc('home/todos').set({items,updated_at:new Date().toISOString()})}catch(e){toast("That didn't save. Try again.")}}
+$('#homeview').addEventListener('click',async e=>{
+  const t=e.target.closest('button,a');if(!t)return;
+  if(t.id==='ncStart')return startContract();
+  if(t.dataset.hdeal){DTAB=t.dataset.hdocs?'docs':'overview';return openDealPage(t.dataset.hdeal)}
+  if(t.dataset.setup){const x=INBOX[t.dataset.setup];if(x)startContract({inbox:t.dataset.setup,x});return}
+  if(t.dataset.dismiss){const id=t.dataset.dismiss,x=INBOX[id];if(!x||!DB)return;INBOX[id]={...x,status:'dismissed'};renderHome();renderNav();
+    try{await DB.doc('inbox/'+id).set({...x,status:'dismissed',done_at:new Date().toISOString()});toast('Taken off the list')}catch(err){toast("That didn't save. Try again.")}return}
+  const items=[...((HOMEDOC.todos&&HOMEDOC.todos.items)||[])];
+  if(t.dataset.htick!=null){const i=+t.dataset.htick;items[i]={...items[i],done:!items[i].done};return saveHomeTodos(items)}
+  if(t.dataset.hdel!=null){items.splice(+t.dataset.hdel,1);return saveHomeTodos(items)}});
+$('#homeview').addEventListener('keydown',e=>{if(e.target.id!=='hAdd'||e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;
+  saveHomeTodos([...((HOMEDOC.todos&&HOMEDOC.todos.items)||[]),{t:v,done:false,at:new Date().toISOString()}]);setTimeout(()=>$('#hAdd')?.focus(),20)});
+
+// ===== Start new contract: one question per page, like the Job Tracker's new-home setup
+const TITLECOS=['Advance Title of Murfreesboro','Tennessee Title Services','Forthright Title'];
+const NCSTEPS=['files','lot','stand','numbers','title','agent','review'];
+let SAMPLE=null;(async()=>{try{SAMPLE=window.claude&&await window.claude.use('sample')}catch(e){SAMPLE=null}})();
+// Find the lot on the list from a contract's address: exact first, then street number + street name.
+function matchLot(a){if(!a)return null;const k=dkey(a),ex=ALL.find(l=>dkey(l.a)===k);if(ex)return ex;
+  const t=String(a).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);if(t.length<2)return null;
+  const head=t.slice(0,2).join(' '),zip=(String(a).match(/\b\d{5}\b(?!.*\b\d{5}\b)/)||[])[0];
+  return ALL.find(l=>{const lz=(String(l.a).match(/\b\d{5}\b(?!.*\b\d{5}\b)/)||[])[0];return String(l.a).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).join(' ')===head&&(!zip||!lz||zip===lz)})||null}
+// Put what was read from the contract into the answers, and remember which answers came from it.
+function ncApply(c){const d=NC.data,f=NC.found;NC.contract={...(NC.contract||{}),...c};
+  const set=(k,v)=>{if(v!=null&&v!==''){d[k]=v;f.add(k)}};
+  if(c.address){const lot=matchLot(c.address);set('address',lot?lot.a:c.address);if(lot){d.type=lot.src==='lots'?'dw':'sb'}NC.lotMatch=lot?lot.a:null}
+  if(c.status&&['contract','counter','offer'].includes(c.status))set('stand',c.status);
+  set('price',c.price);set('earnest',c.earnest);set('binding',c.binding_date);set('close',c.closing_date);
+  if(c.buyer_closing_agency)set('title',String(c.buyer_closing_agency).split(',')[0].trim());set('lender',c.lender);
+  const a=c.seller_agent||{};if(a.name||a.phone||a.email){d.agent={name:a.name||d.agent.name,phone:a.phone||d.agent.phone,email:a.email||d.agent.email};f.add('agent')}
+  if(d.address)ncPrefill()}
+const NCPROMPT=`You are reading a Tennessee land or lot purchase contract for Bison Developments, LLC, the buyer. It is usually a Tennessee REALTORS RF404 Purchase and Sale Agreement, and may include counter offers (RF651) or amendments (RF653); a later counter or amendment overrides the original. The pages are attached as images, in order. Text pulled from the PDF follows; it is often scrambled, so trust the images.
+Return only a JSON object with these keys. Leave out any key you cannot read clearly. Never guess. Dates as YYYY-MM-DD, money as plain numbers.
+{"address": "street, city TN zip as written", "status": "contract if both buyer and seller have signed and accepted (a binding agreement date or the seller's acceptance is filled in), counter if the newest document is a counter offer not yet accepted, offer if only the buyer has signed", "price": number, "binding_date": "date of the last acceptance", "closing_date": "", "earnest": number, "earnest_holder": "", "buyer_closing_agency": "", "seller_closing_agency": "", "title_paid_by": "", "financing": "", "lender": "only if a lender is named", "appraisal": "", "feasibility_days": number, "possession": "", "seller": "", "buyer": "", "seller_agent": {"name": "", "firm": "", "email": "", "phone": ""}, "mls": "", "parcel": "", "stipulations": "special stipulations in a sentence or two", "flags": ["short plain doubts, e.g. no seller signature, binding date not written, buyer name missing the s, closing date already passed"]}`;
+async function ncFilesAll(){const out=[...NC.files];for(const f of NC.mailFiles){try{const b=await (await fetch('/_blob/'+f.id)).blob();out.push(new File([b],f.name,{type:b.type||(/\.pdf$/i.test(f.name)?'application/pdf':'')}))}catch(e){}}return out}
+async function ncRead(){
+  const st=$('#ncReadState');const say=t=>{const x=$('#ncReadState');if(x)x.textContent=t};
+  if(!SAMPLE){toast("Reading the contract only works with the page open on claude.ai. Fill in the answers yourself.");return false}
+  NC.reading=true;renderNC();
+  try{
+    let max=20,canImg=true;try{const L=await SAMPLE.limits();canImg=!!L.images;if(typeof L.images==='number')max=L.images;else if(L.maxImages)max=L.maxImages}catch(e){}
+    max=Math.max(1,Math.min(max,20));
+    const files=await ncFilesAll(),imgs=[];let text='';
+    for(const f of files){
+      if(isPDF(f)){say(`Opening ${f.name}…`);const buf=await f.arrayBuffer();const lib=await pdfTools();const doc=await lib.getDocument({data:buf.slice(0)}).promise;
+        for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);try{const tc=await pg.getTextContent();text+=`\n--- ${f.name} page ${i} ---\n`+tc.items.map(x=>x.str).join(' ')}catch(e){}
+          if(canImg){say(`Getting page ${i} of ${doc.numPages} ready…`);const v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1400/v.width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+            await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;imgs.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.72)))}}}
+      else if(/^image\//.test(f.type)&&canImg)imgs.push(f)}
+    const pick=imgs.length>max?imgs.slice(0,max-3).concat(imgs.slice(-3)):imgs;
+    if(!pick.length&&!text.trim()){toast("Couldn't find any pages to read in those files");return false}
+    say(`Claude is reading ${pick.length} page${pick.length===1?'':'s'}. This takes about a minute…`);
+    const c=await SAMPLE.json(NCPROMPT+'\n\nPDF text:\n'+text.slice(0,60000),{images:pick,modelTier:'complex'});
+    if(!c||typeof c!=='object'){toast("Claude couldn't read that contract. Fill in the answers yourself.");return false}
+    c.source=[...NC.mailFiles,...NC.files].map(f=>f.name).join(', ');c.read_at=new Date().toISOString();
+    ncApply(c);NC.read=true;return true}
+  catch(e){toast(e&&e.code==='not_granted'?"Claude isn't allowed to read files on this page. Fill in the answers yourself.":e&&e.code==='rate_limited'?'Claude is busy. Try reading it again in a minute.':"Claude couldn't read that contract. Fill in the answers yourself.");return false}
+  finally{if(NC)NC.reading=false}}
+const ctag=f=>NC&&NC.found.has(f)?'<span class="ctag">From the contract</span>':'';
+const cnote=fs=>{if(!NC||!NC.read)return'';const got=fs.filter(f=>NC.found.has(f)).length;return `<div class="ncfrom">${got?(got===fs.length?'Claude read these from the contract. Confirm or change them.':'Claude filled in what it found. Add anything that\'s missing.'):'Claude couldn\'t find this in the contract. Add it if you know it.'}</div>`};
+let NC=null;
+function startContract(from){
+  const x=from&&from.x,c=(x&&x.contract)||{};
+  const addr=x?.address||'',lot=addr&&ALL.find(l=>dkey(l.a)===dkey(addr));
+  NC={i:0,inbox:from?.inbox||null,mailFiles:(x&&x.files)||[],files:[],found:new Set(),read:false,reading:false,contract:null,data:{address:lot?lot.a:addr,type:lot?(lot.src==='lots'?'dw':'sb'):'dw',
+    stand:x?.type==='counter'?'counter':x?'contract':'',price:c.price??'',binding:c.binding_date||'',close:c.closing_date||'',earnest:c.earnest??'',
+    title:c.buyer_closing_agency?String(c.buyer_closing_agency).split(',')[0]:'',lender:'',agent:{name:c.seller_agent?.name||'',phone:c.seller_agent?.phone||'',email:c.seller_agent?.email||''}}};
+  if(x&&x.contract){NC.found=new Set();ncApply({...x.contract,address:x.contract.address||x.address,status:x.contract.status||(x.type==='counter'?'counter':'contract')});NC.read=true}
+  else if(NC.data.address)ncPrefill();
+  renderNC()}
+// Fill in what the app already knows about this lot (a saved offer, an existing deal) without overwriting answers.
+function ncPrefill(){const d=NC.data,key=dkey(d.address),o=OFFERS[key]||{},x=DSTATE[key]||{};
+  if(d.price===''&&(x.price??o.price)!=null)d.price=x.price??o.price;if(!d.close&&(x.close||o.closing))d.close=x.close||o.closing;
+  if(d.earnest===''&&o.earnest!=null)d.earnest=o.earnest;if(!d.title&&(x.title||o.title))d.title=x.title||o.title;if(!d.lender&&x.lender)d.lender=x.lender;
+  if(!d.agent.name&&x.agent){d.agent={name:x.agent.name||'',phone:x.agent.phone||'',email:x.agent.email||''}}}
+const ncCards=(name,opts,cur)=>`<div class="cards">${opts.map(([v,l,h])=>`<label><input type="radio" name="${name}" value="${esc(v)}" ${cur===v?'checked':''} required><span>${esc(l)}${h?`<small>${esc(h)}</small>`:''}</span></label>`).join('')}</div>`;
+function renderNC(){
+  let el=$('#ncwiz');if(!NC){if(el)el.remove();document.body.classList.remove('noscroll');return}
+  if(!el){el=document.createElement('div');el.id='ncwiz';el.className='splitter';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Start new contract');document.body.appendChild(el);bindNC(el)}
+  document.body.classList.add('noscroll');
+  const S=NCSTEPS,cur=S[NC.i],d=NC.data,n=S.length,key=d.address?dkey(d.address):'',existing=key&&allDeals().find(x=>x.key===key);
+  let h=`<form class="ncbox" id="ncForm" novalidate><button type="button" class="wizx" data-nc="cancel" aria-label="Cancel">×</button>
+   <div class="wiztop"><span>New contract · Step ${NC.i+1} of ${n}</span><div class="nbar"><i style="width:${Math.round(100*(NC.i+1)/n)}%"></i></div></div>`;
+  if(cur==='files'){
+    const have=NC.mailFiles.length+NC.files.length;
+    h+=`<h3>Start with the contract</h3><p class="note" style="margin:0 0 6px">Drop in the signed contract, plus any counters or amendments. Claude reads it and fills in the next questions, so you only confirm and add what's missing. No contract yet? Skip this and answer the questions yourself.</p>
+    ${NC.mailFiles.length?`<ul class="ncfiles">${NC.mailFiles.map(f=>`<li>📄 ${esc(f.name)} <small>from the email</small></li>`).join('')}</ul>`:''}
+    ${NC.reading?`<div class="ncreading"><span class="spin" aria-hidden="true"></span><span id="ncReadState" aria-live="polite">Getting the pages ready…</span></div>`:`<div class="dropzone" id="ncDrop" tabindex="0" role="button" aria-label="Add files"><b>Drag and drop the contract here</b><span class="dz-alt">or <u>pick files</u></span><input type="file" id="ncInput" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" hidden></div>`}
+    ${NC.files.length?`<ul class="ncfiles">${NC.files.map((f,i)=>`<li>📄 ${esc(f.name)} ${NC.reading?'':`<button type="button" class="lnk" data-ncrm="${i}">Remove</button>`}</li>`).join('')}</ul>`:''}
+    ${NC.read&&!NC.reading?`<div class="ncfrom">Read. Claude filled in ${NC.found.size} answer${NC.found.size===1?'':'s'}. ${have?'<button type="button" class="lnk" data-nc="reread">Read it again</button>':''}</div>`:''}`;
+  }else if(cur==='lot'){
+    const opts=[...new Set(ALL.map(l=>l.a).concat(Object.values(OFFERS).map(o=>o.address)).filter(Boolean))];
+    h+=`<h3>Which lot is this?</h3>${cnote(['address'])}${NC.read&&d.address?`<div class="note">${NC.lotMatch?'Matched to your lot list.':'Not on your lot list, so it starts as a new lot.'}</div>`:''}
+    <label class="f"><span>Address ${ctag('address')}</span><input name="address" list="ncLots" required autocomplete="off" placeholder="Start typing: 98 Andrea Ln, Smithville" value="${esc(d.address)}"><datalist id="ncLots">${opts.slice(0,2000).map(a=>`<option value="${esc(a)}">`).join('')}</datalist></label>
+    <small class="note">Pick a lot from the list, or type a new address with the city.</small>
+    <div class="dsec" style="margin-top:14px">What are we building?</div>${ncCards('type',[['dw','Doublewide'],['sb','Site-built home'],['dev','Development tract']],d.type)}`;
+  }else if(cur==='stand'){
+    h+=`<h3>Where does it stand?</h3>${cnote(['stand'])}${ncCards('stand',[['contract','Bound','Everyone has signed'],['counter','Counter offer','Still going back and forth'],['offer','Offer sent','Waiting to hear back']],d.stand)}`;
+  }else if(cur==='numbers'){
+    h+=`<h3>The numbers and dates</h3>${cnote(d.stand==='contract'?['price','earnest','binding','close']:['price','earnest','close'])}
+    <div class="two"><label class="f"><span>Purchase price ${ctag('price')}</span><input name="price" inputmode="numeric" placeholder="$27,000" value="${esc(d.price===''?'':money(d.price))}"></label>
+     <label class="f"><span>Earnest money ${ctag('earnest')}</span><input name="earnest" inputmode="numeric" placeholder="$500" value="${esc(d.earnest===''?'':money(d.earnest))}"></label></div>
+    <div class="two">${d.stand==='contract'?`<label class="f"><span>Binding agreement date ${ctag('binding')}</span><input type="date" name="binding" value="${esc(d.binding)}"></label>`:''}
+     <label class="f"><span>Closing date ${ctag('close')}</span><input type="date" name="close" value="${esc(d.close)}"></label></div>
+    <small class="note">Leave anything you don't know yet blank.</small>`;
+  }else if(cur==='title'){
+    const other=d.title&&!TITLECOS.includes(d.title);
+    h+=`<h3>Who's closing it?</h3>${cnote(['title'])}${ncCards('title',TITLECOS.map(t=>[t,t]).concat([['__other','Another title company']]),other?'__other':d.title)}
+    <label class="f ncother"${other?'':' hidden'}>Title company<input name="titleOther" value="${esc(other?d.title:'')}" placeholder="Name of the title company"></label>
+    <label class="f" style="margin-top:12px">Lender (optional)<input name="lender" value="${esc(d.lender)}" placeholder="Leave blank if not picked yet"></label>`;
+  }else if(cur==='agent'){
+    h+=`<h3>The other agent</h3>${cnote(['agent'])}<p class="note" style="margin:0 0 10px">The seller's agent. Leave it blank if there isn't one.</p>
+    <label class="f">Name<input name="agName" value="${esc(d.agent.name)}" autocomplete="off"></label>
+    <div class="two"><label class="f">Phone<input name="agPhone" type="tel" value="${esc(d.agent.phone)}"></label><label class="f">Email<input name="agEmail" type="email" value="${esc(d.agent.email)}"></label></div>`;
+  }else{
+    const tl={dw:'Doublewide',sb:'Site-built home',dev:'Development tract'}[d.type],sl={contract:'Bound',counter:'Counter offer',offer:'Offer sent'}[d.stand];
+    const FK={Lot:'address',Stands:'stand',Price:'price','Earnest money':'earnest','Binding date':'binding',Closing:'close','Title company':'title',Lender:'lender','Other agent':'agent'};
+    const r=(k,v,i)=>`<dt>${k}</dt><dd>${v?esc(v):'<span class="note">Not set</span>'} ${FK[k]?ctag(FK[k]):''} <button type="button" class="lnk" data-ncgo="${i}">Change</button></dd>`;
+    h+=`<h3>Check and start</h3>${existing?`<p class="note" style="margin:0">This lot already has a deal (${esc(existing.name)}). These answers update it; nothing on it is erased.</p>`:''}
+    <dl class="ncrev">${r('Files',[...NC.mailFiles,...NC.files].map(f=>f.name).join(', '),0)}${r('Lot',d.address,1)}${r('Building',tl,1)}${r('Stands',sl,2)}${r('Price',d.price===''?'':money(d.price),3)}${r('Earnest money',d.earnest===''?'':money(d.earnest),3)}
+     ${d.stand==='contract'?r('Binding date',d.binding&&shortD(d.binding),3):''}${r('Closing',d.close&&shortD(d.close),3)}${r('Title company',d.title,4)}${r('Lender',d.lender,4)}
+     ${r('Other agent',[d.agent.name,d.agent.phone,d.agent.email].filter(Boolean).join(' · '),5)}</dl>
+     ${(NC.contract?.flags||[]).length?`<div class="cflags">${NC.contract.flags.map(f=>`<div>⚑ ${esc(f)}</div>`).join('')}</div>`:''}`;
+  }
+  h+=`<div class="acts">${NC.i>0?`<button type="button" class="btn" data-nc="back" style="margin-right:auto">Back</button>`:`<button type="button" class="btn" data-nc="cancel" style="margin-right:auto">Cancel</button>`}
+   <button class="btn primary" id="ncNext"${NC.reading?' disabled':''}>${cur==='review'?(existing?'Update the deal':'Start contract'):cur==='files'?(NC.reading?'Reading…':(NC.files.length||NC.mailFiles.length)&&!NC.read?'Read the contract':(NC.files.length||NC.mailFiles.length)?'Next':'Skip, no contract yet'):'Next'}</button></div></form>`;
+  el.innerHTML=h;const first=el.querySelector('input:checked,input:not([type=file]):not([hidden]),select');if(first)setTimeout(()=>first.focus(),30);
+}
+const numIn=v=>{const n=parseFloat(String(v||'').replace(/[^0-9.]/g,''));return isNaN(n)?'':n};
+function ncCollect(){const fd=new FormData($('#ncForm')),d=NC.data,cur=NCSTEPS[NC.i],g=k=>String(fd.get(k)||'').trim();
+  if(cur==='lot'){const a=g('address');if(dkey(a)!==dkey(d.address)){d.address=a;ncPrefill()}else d.address=a;d.type=g('type')||d.type}
+  else if(cur==='stand')d.stand=g('stand')||d.stand;
+  else if(cur==='numbers'){d.price=numIn(g('price'));d.earnest=numIn(g('earnest'));if(fd.has('binding'))d.binding=g('binding');d.close=g('close')}
+  else if(cur==='title'){const t=g('title');d.title=t==='__other'?g('titleOther'):t;d.lender=g('lender')}
+  else if(cur==='agent')d.agent={name:g('agName'),phone:g('agPhone'),email:g('agEmail')}}
+function ncCheck(){const cur=NCSTEPS[NC.i],d=NC.data;
+  if(cur==='lot'&&!d.address){toast('Type the lot address first');return false}
+  if(cur==='stand'&&!d.stand){toast('Pick where the deal stands');return false}
+  return true}
+function bindNC(el){
+  el.addEventListener('submit',async e=>{e.preventDefault();if(NC.reading)return;ncCollect();if(!ncCheck())return;const cur=NCSTEPS[NC.i];if(cur==='review')return ncFinish();
+    if(cur==='files'&&(NC.files.length||NC.mailFiles.length)&&!NC.read){await ncRead();if(!NC)return}
+    NC.i++;renderNC()});
+  el.addEventListener('change',e=>{if(e.target.name==='title'){const o=el.querySelector('.ncother');if(o)o.hidden=e.target.value!=='__other'}if(e.target.id==='ncInput'&&e.target.files.length){NC.files.push(...e.target.files);NC.read=false;renderNC()}});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-nc],[data-ncgo],[data-ncrm],#ncDrop');if(!b)return;
+    if(b.id==='ncDrop'){if(!e.target.closest('input'))el.querySelector('#ncInput').click();return}
+    if(b.dataset.nc==='cancel'){NC=null;renderNC();return}
+    if(b.dataset.nc==='reread'){NC.read=false;NC.found=new Set();ncRead().then(()=>NC&&renderNC());return}
+    if(b.dataset.nc==='back'){ncCollect();NC.i=Math.max(0,NC.i-1);renderNC();return}
+    if(b.dataset.ncgo!=null){NC.i=+b.dataset.ncgo;renderNC();return}
+    if(b.dataset.ncrm!=null){NC.files.splice(+b.dataset.ncrm,1);NC.read=false;renderNC()}});
+  el.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();const z=e.target.closest('#ncDrop');if(z)z.classList.add('over')});
+  el.addEventListener('dragleave',e=>{const z=e.target.closest('#ncDrop');if(z)z.classList.remove('over')});
+  el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();if(NC.reading||NCSTEPS[NC.i]!=='files')return;const f=filesFrom(e.dataTransfer);if(f.length){NC.files.push(...f);NC.read=false;renderNC()}else toast('No file came through. Save it to your computer first, then drag it from there.')});
+}
+addEventListener('keydown',e=>{if(NC&&!NC.reading&&e.key==='Escape'){NC=null;renderNC()}});
+async function ncFinish(){
+  const d=NC.data,key=dkey(d.address),x=DSTATE[key]||{},btn=$('#ncNext');if(btn){btn.disabled=true;btn.textContent='Saving…'}
+  const patch={address:x.address||d.address,name:x.name||String(d.address).split(',')[0],product:d.type,status:d.stand};
+  if(d.price!=='')patch.price=d.price;if(d.close)patch.close=d.close;if(d.binding)patch.since=d.binding;if(d.title)patch.title=d.title;if(d.lender)patch.lender=d.lender;
+  if(d.earnest!=='')patch.earnest=d.earnest;
+  if((d.agent.name||d.agent.phone||d.agent.email))patch.agent={...(x.agent||{}),...Object.fromEntries(Object.entries(d.agent).filter(([,v])=>v))};
+  const inbox=NC.inbox&&INBOX[NC.inbox];
+  if(inbox){const files={...(x.files||{})},k=inbox.type==='amendment'?'amend':'psa';/* files from the email */
+    files[k]=[...(files[k]||[]),...NC.mailFiles.filter(f=>!(files[k]||[]).some(y=>y.id===f.id)).map(f=>({id:f.id,name:f.name,size:f.size,at:new Date().toISOString()}))];patch.files=files;
+    if(d.stand==='contract'||inbox.type==='amendment')patch.docs={...(x.docs||{}),[k]:'in'};
+    }
+  if(NC.contract){const {status,address,lender,...c}=NC.contract;patch.contract={...(x.contract||{}),...c};if(d.stand==='contract'&&!inbox&&NC.files.some(f=>(guessDoc(f.name)||'psa')==='psa'))patch.docs={...(x.docs||{}),...(patch.docs||{}),psa:'in'}}
+  const ok=await saveDeal(key,patch);
+  if(!ok){if(btn){btn.disabled=false;btn.textContent='Try again'}return}
+  if(inbox&&DB)try{await DB.doc('inbox/'+NC.inbox).set({...inbox,status:'done',deal:key,done_at:new Date().toISOString()})}catch(e){}
+  const files=NC.files;NC=null;renderNC();
+  let n=0;for(const f of files)if(await uploadTo(key,guessDoc(f.name)||'psa',f))n++;
+  toast(`Contract started${n?`, ${plural(n,'file')} added`:''}`);DTAB='overview';openDealPage(key);
+}
+
+function closeDealPage(){DEALKEY=null;document.querySelector('main').classList.remove('dealmode');$('#dealview').innerHTML='';
+  if(location.hash.startsWith('#deal-'))try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}renderNav()}
+addEventListener('dragover',e=>{if(DEALKEY){e.preventDefault();document.body.classList.add('dragging')}});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('dragging')});
+addEventListener('drop',e=>{document.body.classList.remove('dragging');if(!DEALKEY)return;e.preventDefault();
+  if(e.target.closest&&(e.target.closest('#dropZone')||e.target.closest('tr[data-row]')))return; // handled there
+  const li=e.target.closest&&e.target.closest('#docList li[data-row]');handleDrop(DEALKEY,e,li?li.dataset.row:undefined)});
+addEventListener('hashchange',()=>{const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else if(location.hash==='#home')openHome(false);else if(DEALKEY)closeDealPage()});
+function openDeal(d){
+  sel=null;renderBody();
+  $('#det').innerHTML=`<div><h3>${esc(d.a)}</h3><div class="meta">${esc(d.label)}</div></div>
+   <div class="kv"><div>Purchase price</div><div>${money(d.price)}</div><div>Closing</div><div>${esc(d.close||'—')}</div><div>Title</div><div style="white-space:normal">${esc(d.title||'—')}</div><div>Lender</div><div style="white-space:normal">${esc(d.lender||'—')}</div></div>
+   ${d.note?`<div class="hand">${esc(d.note)}</div>`:''}
+   <p class="note">From the ${esc(META.dealsSnap||'Deal Tracker')}. Once the hub is live, this list fills itself when a deal goes under contract.</p>`;
+  $('#drawer').classList.add('open');$('#dscrim').classList.add('on');$('#drawer').setAttribute('aria-hidden','false');$('#close').focus();
+}
+function closeLot(){sel=null;$('#dscrim').classList.remove('on');$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');renderBody();if(HOME)renderHome()}
+function setProduct(p){product=p;CS=null;AREA=null;if(LMAP){LMAP.remove();LMAP=null;LLAYER=null}renderMap.fitted=false;view='all';county='';closeLot();applyMarks();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderTop();renderNav();renderBody()}
+const side=$('#side'),scrim=$('#scrim'),closeSide=()=>{side.classList.remove('open');scrim.classList.remove('on')};
+$('#menu').onclick=()=>{side.classList.add('open');scrim.classList.add('on')};scrim.onclick=closeSide;
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(b)setProduct(b.dataset.p)});
+side.addEventListener('click',e=>{const b=e.target.closest('button[data-v],button[data-c]');if(!b)return;
+  if(DEALKEY)closeDealPage();leaveHome();if(b.dataset.v){view=b.dataset.v;renderNav();renderBody()}closeSide()});
+$('#homeBtn').onclick=()=>{openHome();closeSide()};
+$('#deals').addEventListener('click',e=>{const b=e.target.closest('button[data-deal]');if(b){if(b.dataset.deal!==DEALKEY)DTAB='overview';openDealPage(b.dataset.deal);closeSide()}});
+$('#county').addEventListener('input',()=>{county=$('#county').value;renderNav();renderBody()});
+$('#body').addEventListener('click',e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const b=e.target.closest('button[data-mk]');
+  if(b){setMark(ALL[+r.dataset.i],b.dataset.mk);return}openLot(ALL[+r.dataset.i])});
+$('#body').addEventListener('input',e=>{const k=e.target.dataset.d;if(!k)return;DEV[k]=k==='util'?e.target.value:(e.target.value===''?'':+e.target.value);save('lp-dev',DEV);devOut()});
+$('#rbAssume').addEventListener('change',e=>{const k=e.target.dataset.rk,t=e.target.dataset.rt;if(!k||!t)return;const v=+e.target.value;if(!isNaN(v))RB[t][k]=v;save('lp-rent3',RB);applyRB();renderRBInputs();renderNav();renderBody();if(sel)openLot(sel)});
+$('#sbInputs').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const v=+e.target.value;if(!isNaN(v))SB[k]=v;save('lp-sb2',SB);renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody()});
+$('#det').addEventListener('click',e=>{if(e.target.id==='offerBtn'&&sel)offerForm(sel)});
+$('#close').onclick=closeLot;$('#dclose').onclick=closeLot;$('#dscrim').onclick=closeLot;
+{let x0=null,y0=null;const dr=$('#drawer');
+ dr.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+ dr.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=Math.abs(t.clientY-y0);x0=null;
+   if(dx>80&&dy<60&&!e.target.closest('.scroll,table'))closeLot()},{passive:true})}
+const step=d=>{if(HOME){const S=starredLots().filter(x=>x.t===STARTAB);const i=S.findIndex(x=>x.l===sel&&x.t===product),j=Math.max(0,Math.min(S.length-1,i+d));if(S[j]&&j!==i)hOpen(S[j]);return}if(product==='dev')return;const r=list();if(!r.length)return;const i=sel?r.indexOf(sel):-1,j=Math.max(0,Math.min(r.length-1,i+d));if(j!==i){openLot(r[j]);document.querySelector(`#body tr[data-i="${ALL.indexOf(r[j])}"]`)?.scrollIntoView({block:'nearest'})}};
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(e.key==='Escape')return closeLot();
+  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(sel&&(e.key==='y'||e.key==='x')&&$('#drawer').classList.contains('open')){setMark(sel,e.key);return}
+  if(e.key==='ArrowDown'||e.key==='j'){e.preventDefault();step(1)}else if(e.key==='ArrowUp'||e.key==='k'){e.preventDefault();step(-1)}});
+['#q','#sort'].forEach(s=>$(s).addEventListener('input',()=>{if(s==='#sort')CS=null;renderBody()}));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;e.stopPropagation();const k=b.dataset.cs;CS=CS&&CS.k===k?{k,dir:-CS.dir}:{k,dir:1};renderBody()},true);
+Promise.all([fetch('data/lots.json').then(r=>r.json()),fetch('data/comps.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/comps_sb.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/rents.json').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,c,sb,rt])=>{COMPS=c||{};SBCOMPS=sb||{};RENTS=rt||{};ALL=d.lots;applyMarks();DEALS=d.deals||[];META=d.meta;$('#sheetLink').href=META.sheet;renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody();const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else openHome(false)})
+ .catch(()=>{$('#meta').textContent='The lot data could not be loaded. Reload the page to try again.'});
+}
+</script>
+<!-- Bison app switcher: click the B mark to switch apps. Same block in every Bison app; only data-current differs. -->
+<style>
+.brand .mark,aside .mark{cursor:pointer;transition:box-shadow .15s,transform .15s}
+aside .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
+.brand .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
+.brand .mark:focus-visible{outline:3px solid #F5B700;outline-offset:2px}
+.bxsw-back{position:fixed;inset:0;background:rgba(14,19,23,.45);z-index:2000;opacity:0;pointer-events:none;transition:opacity .18s}
+.bxsw{position:fixed;top:0;left:0;bottom:0;width:min(320px,88vw);z-index:2001;background:#243140;color:#E9EDF0;
+  box-shadow:12px 0 30px rgba(0,0,0,.35);transform:translateX(-105%);transition:transform .2s ease;display:flex;flex-direction:column;
+  font-family:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-top:env(safe-area-inset-top,0px)}
+.bxsw-open .bxsw{transform:none}.bxsw-open .bxsw-back{opacity:1;pointer-events:auto}
+.bxsw-h{display:flex;align-items:center;gap:10px;padding:20px 18px 12px}
+.bxsw-h .bxsw-m{width:30px;height:30px;background:#F5B700;border-radius:4px;display:grid;place-items:center;color:#1D2733;font:700 18px "Barlow Semi Condensed","Barlow",system-ui,sans-serif;flex:none}
+.bxsw-h b{font:700 20px/1.1 "Barlow Semi Condensed","Barlow",system-ui,sans-serif;color:#fff}
+.bxsw-h small{display:block;font-size:12px;color:#8FA0AE;font-weight:500}
+.bxsw-x{margin-left:auto;background:none;border:0;color:#9FB0BE;font-size:26px;line-height:1;width:40px;height:40px;border-radius:6px;cursor:pointer}
+.bxsw-x:hover{background:rgba(255,255,255,.08);color:#fff}
+.bxsw-l{list-style:none;margin:0;padding:6px 10px;display:grid;gap:4px}
+.bxsw-a{display:flex;align-items:center;gap:12px;padding:10px;border-radius:8px;text-decoration:none;color:#E9EDF0;min-height:56px;width:100%;box-sizing:border-box;border:0;background:none;font:inherit;text-align:left;cursor:pointer;margin:0}
+.bxsw-a:hover{background:rgba(255,255,255,.07)}
+.bxsw-a:focus-visible{outline:3px solid #F5B700;outline-offset:-1px}
+.bxsw-a.on{background:rgba(245,183,0,.16);box-shadow:inset 3px 0 0 #F5B700}
+.bxsw-i{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;flex:none;font:700 15px "Barlow Semi Condensed","Barlow",system-ui,sans-serif}
+.bxsw-t{min-width:0;flex:1}
+.bxsw-t b{display:block;font-weight:600;font-size:16px}
+.bxsw-t small{display:block;font-size:13px;color:#9FB0BE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bxsw-here{font-size:11px;font-weight:700;color:#F5B700;white-space:nowrap}
+.bxsw-go{color:#8FA0AE;flex:none}
+.bxsw-f{margin-top:auto;padding:12px 18px 16px;font-size:12px;color:#8FA0AE;border-top:1px solid rgba(255,255,255,.1)}
+@media (prefers-reduced-motion:reduce){.bxsw,.bxsw-back{transition:none}}
+</style>
+<div class="bxsw-root" id="bxsw-root" data-current="leadgen">
+  <div class="bxsw-back" data-bxsw-close></div>
+  <div class="bxsw" id="bxsw" role="dialog" aria-label="Bison apps" aria-hidden="true">
+    <div class="bxsw-h"><div class="bxsw-m">B</div><div><b>Bison apps</b><small>Switch to another app</small></div>
+      <button class="bxsw-x" type="button" aria-label="Close" data-bxsw-close>×</button></div>
+    <ul class="bxsw-l" id="bxsw-list"></ul>
+    <div class="bxsw-f">Bison Developments</div>
+  </div>
+</div>
+<script>
+{
+  const APPS=[
+    {id:"jobtracker",name:"Job Tracker",desc:"Builds, tasks, inspections",url:"https://bisondevelopments-bt.github.io/bison-job-tracker/",ic:"JT",bg:"#2F5F8A",fg:"#fff"},
+    {id:"buildtrack",name:"BuildTrack",desc:"Job costs, invoices, budgets",url:"https://bisondevelopments-bt.github.io/Construction-invoice-processor/",ic:"BT",bg:"#2E7D4F",fg:"#fff"},
+    {id:"leadgen",name:"Lot Pipeline",desc:"Lead gen: lots and deals",url:"https://claude.ai/artifact/Jq1oQk5tejbRUp5WAYiNbo",ic:"LP",bg:"#F5B700",fg:"#1D2733"},
+  ];
+  const root=document.getElementById("bxsw-root");
+  const panel=document.getElementById("bxsw");
+  const cur=root.dataset.current;
+  const go='<svg class="bxsw-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+  const list=document.getElementById("bxsw-list");
+  APPS.forEach(a=>{
+    const li=document.createElement("li");
+    const el=document.createElement(a.id===cur?"button":"a");
+    el.className="bxsw-a"+(a.id===cur?" on":"");
+    if(a.id===cur){el.type="button";el.setAttribute("data-bxsw-close","");el.setAttribute("aria-current","page");}
+    else el.href=a.url;
+    const ic=document.createElement("span");ic.className="bxsw-i";ic.textContent=a.ic;ic.style.background=a.bg;ic.style.color=a.fg;
+    const t=document.createElement("span");t.className="bxsw-t";
+    const b=document.createElement("b");b.textContent=a.name;const s=document.createElement("small");s.textContent=a.desc;
+    t.append(b,s);el.append(ic,t);
+    if(a.id===cur){const h=document.createElement("span");h.className="bxsw-here";h.textContent="You're here";el.append(h);}
+    else el.insertAdjacentHTML("beforeend",go);
+    li.append(el);list.append(li);
+  });
+  let opener=null;
+  const open=()=>{opener=document.activeElement;root.classList.add("bxsw-open");panel.setAttribute("aria-hidden","false");
+    (panel.querySelector("a.bxsw-a")||panel.querySelector(".bxsw-x")).focus();};
+  const close=()=>{if(!root.classList.contains("bxsw-open"))return;root.classList.remove("bxsw-open");panel.setAttribute("aria-hidden","true");opener&&opener.focus&&opener.focus();};
+  const prep=m=>{if(m.dataset.bxsw)return;m.dataset.bxsw="1";m.setAttribute("role","button");m.setAttribute("tabindex","0");
+    m.setAttribute("aria-label","Switch Bison apps");m.setAttribute("title","Switch apps");m.setAttribute("aria-controls","bxsw");};
+  const scan=()=>document.querySelectorAll(".brand .mark,aside .mark").forEach(prep);
+  let queued=false;const later=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;scan();});};
+  scan();const bxswObs=new MutationObserver(later);bxswObs.observe(document.body,{childList:true,subtree:true});
+  document.addEventListener("click",e=>{
+    if(e.target.closest(".brand .mark,aside .mark")){e.preventDefault();root.classList.contains("bxsw-open")?close():open();return;}
+    if(e.target.closest("[data-bxsw-close]"))close();
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape")close();
+    else if((e.key==="Enter"||e.key===" ")&&e.target.closest&&e.target.closest(".brand .mark,aside .mark")){e.preventDefault();open();}
+  });
+}
+</script>
+</body>
+</html>

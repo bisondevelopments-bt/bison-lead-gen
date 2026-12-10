@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lot Pipeline · Import</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#F4F5F3;color:#1D2733}
+main{max-width:620px;margin:40px auto;padding:0 18px}
+h1{font-size:28px;margin:0 0 6px}p{margin:0 0 14px;color:#4B5763}
+.card{background:#fff;border:1px solid #D9DEE3;border-radius:10px;padding:20px;margin-top:18px}
+label.drop{display:grid;place-items:center;border:2px dashed #B7C0C8;border-radius:10px;padding:34px 16px;text-align:center;cursor:pointer;font-weight:600}
+label.drop:hover,label.drop.on{border-color:#F5B700;background:#FFF9E6}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+ol{margin:14px 0 0;padding-left:20px}li{margin:4px 0}li.ok{color:#2E7D4F}li.bad{color:#B83227}
+a.btn{display:inline-block;margin-top:16px;background:#F5B700;color:#1D2733;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Bring the Lot Pipeline over</h1>
+<p>One time only: this loads what you had in the Lot Pipeline inside Claude (deals and their files, offers, your ★ and ✕ marks, the starred order) plus the comps and rent numbers.</p>
+<p>The lots themselves come from the Lot Pipeline sheet every morning, so they aren't in the file.</p>
+<div class="card">
+  <label class="drop" id="drop">Drop <b>lot-pipeline-export.json</b> here, or click to pick it<input type="file" id="f" accept=".json,application/json"></label>
+  <ol id="log"></ol>
+  <a class="btn" href="./" id="done" hidden>Open the Lot Pipeline</a>
+</div>
+</main>
+<script>
+{
+const log=(t,c)=>{const li=document.createElement('li');li.textContent=t;if(c)li.className=c;document.getElementById('log').appendChild(li);return li};
+const drop=document.getElementById('drop'),inp=document.getElementById('f');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('on')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('on'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('on');if(e.dataTransfer.files[0])go(e.dataTransfer.files[0])});
+inp.addEventListener('change',()=>{if(inp.files[0])go(inp.files[0])});
+async function go(file){
+  document.getElementById('log').innerHTML='';
+  let B;try{B=JSON.parse(await file.text())}catch(e){log("That file isn't the export. Pick lot-pipeline-export.json.",'bad');return}
+  if(B.kind!=='bison-lot-pipeline-export'){log("That file isn't the export. Pick lot-pipeline-export.json.",'bad');return}
+  await window.LG_HUB.ready;const sb=window.lgSupabase;let bad=0;
+  for(const f of B.files||[]){const li=log('Deal file '+f.id.slice(0,8)+'…');
+    const bin=Uint8Array.from(atob(f.b64),c=>c.charCodeAt(0));
+    const {error}=await sb.storage.from('lg-files').upload(f.id,new Blob([bin],{type:f.type}),{contentType:f.type,upsert:true});
+    if(error){li.textContent+=' failed: '+error.message;li.className='bad';bad++}else{li.textContent+=' saved';li.className='ok'}}
+  for(const d of B.docs||[]){const li=log(d.coll+' · '+d.id);
+    const {error}=await sb.from('lg_docs').upsert({coll:d.coll,id:d.id,data:d.data});
+    if(error){li.textContent+=': failed, '+error.message;li.className='bad';bad++}else{li.textContent+=': saved';li.className='ok'}}
+  for(const [id,data] of Object.entries(B.meta||{})){const li=log({comps:'Doublewide comps',comps_sb:'Site-built comps',rents:'Rent numbers',deals:'Deal Tracker snapshot'}[id]||id);
+    const {error}=await sb.rpc('lg_meta_put',{p_id:id,p_data:data});
+    if(error){li.textContent+=': failed, '+error.message;li.className='bad';bad++}else{li.textContent+=': saved';li.className='ok'}}
+  log(bad?`Done, with ${bad} problem${bad>1?'s':''} above. You can drop the file again; it's safe to repeat.`:'All done.',bad?'bad':'ok');
+  document.getElementById('done').hidden=false;
+}
+}
+</script>
+</body>
+</html>

@@ -10,7 +10,8 @@ The Job Tracker team login, PMs, field supervisors and accounting see nothing he
 
 | Piece | Where | What it does |
 |---|---|---|
-| The app | `app/index.html` → GitHub Pages | One thin line per lead, as in the Job Tracker's compact view. Side rail lists, lead details, y / x / q marks, Under contract and Closed. |
+| The app | `app/pipeline.html` + `lg-adapter.js` → GitHub Pages | The Lot Pipeline as built in Claude (Dashboard, Doublewide / Site-built / Developments tabs, grades, rental checks, map, deals, docs, Start new contract). `lg-adapter.js` gives it the same calls it had in Claude, backed by the hub: lots from `lg_leads`, comps and rents from `lg_meta`, its own records in `lg_docs`, deal files in the private `lg-files` bucket (served at `blob/<id>` by `sw.js`), Claude through the hub's `jt-ai` function. Sign-in is each person's own hub login. |
+| Import | `app/import.html` | One-time page to bring over what was in the Claude version: deals and their files, offers, ★/✕ marks, starred order, comps and rents. |
 | Database | `supabase/sql/lead_gen.sql` | One table `lg_leads` for lots and developments, plus `lg_price_history`, `lg_activity` (who marked or contracted what) and the security rules. Names start with `lg`; the only hub table it writes is `jobs`, when a lot goes under contract. |
 | Sheet sync | `supabase/functions/lg-sync` | Copies the Lots, Under 0.25 ac, DeKalb (paused), Passed and Dropped - Restricted tabs of *Lot Pipeline – East of Davidson* into the hub, and writes app marks back to column A. The Google key stays on the server. |
 | Daily schedule | `supabase/sql/lead_gen_schedule.sql` | Runs the sync at 8:15 AM Central, after Ethos's 7:42 AM run. |

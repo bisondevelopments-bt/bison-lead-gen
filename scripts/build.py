@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the live site into ./site from app/index.html.
+"""Build the live site into ./site from app/pipeline.html (the Lot Pipeline as built in Claude) and lg-adapter.js.
 
 Reads SUPABASE_URL, SUPABASE_ANON_KEY, LG_EMAIL and LOT_SHEET_ID from the environment
 (GitHub repository variables in the deploy workflow). These are public by design:
@@ -24,25 +24,35 @@ os.makedirs(SITE)
 HEAD = f"""<meta name="theme-color" content="#1D2733">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Lot Pipeline">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <link rel="icon" href="icon-192.png?v=3">
 <script src="config.js"></script>
 <script src="{SUPABASE_JS}"></script>
+<script src="lg-adapter.js?v=1"></script>
 """
 
-html = open(os.path.join(ROOT, "app", "index.html"), encoding="utf-8").read()
-if "</head>" not in html:
-    sys.exit("app/index.html: no </head> found")
-open(os.path.join(SITE, "index.html"), "w", encoding="utf-8").write(html.replace("</head>", HEAD + "</head>", 1))
+def page(src, out):
+    html = open(os.path.join(ROOT, "app", src), encoding="utf-8").read()
+    if "</head>" not in html:
+        sys.exit(f"app/{src}: no </head> found")
+    # Deal files: Claude served them at /_blob/<id>; here sw.js serves them at blob/<id> (inside the site).
+    html = html.replace("/_blob/", "blob/")
+    # The app switcher's Lot Pipeline button points here now, not at the copy in Claude.
+    html = html.replace("https://claude.ai/artifact/Jq1oQk5tejbRUp5WAYiNbo", "./")
+    open(os.path.join(SITE, out), "w", encoding="utf-8").write(html.replace("</head>", HEAD + "</head>", 1))
+
+page("pipeline.html", "index.html")
+page("import.html", "import.html")
+for f in ("lg-adapter.js", "sw.js"):
+    shutil.copy(os.path.join(ROOT, f), SITE)
 
 cfg = {"url": url, "anon": anon, "email": email,
        "sheet": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit" if sheet_id else ""}
 open(os.path.join(SITE, "config.js"), "w").write("window.LG_CONFIG=" + json.dumps(cfg) + ";\n")
-for f in os.listdir(os.path.join(ROOT, "static")):
-    shutil.copy(os.path.join(ROOT, "static", f), SITE)
+shutil.copytree(os.path.join(ROOT, "static"), SITE, dirs_exist_ok=True)
 json.dump({
     "name": "Bison Lot Pipeline", "short_name": "Lot Pipeline", "start_url": "./", "scope": "./",
     "display": "standalone", "background_color": "#1D2733", "theme_color": "#1D2733",
