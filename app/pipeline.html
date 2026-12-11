@@ -446,7 +446,7 @@ td.need{white-space:nowrap;width:1%}
     <div class="sub">Deals</div>
     <div class="nav" id="deals"></div>
     <div class="side-foot">
-      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a>
+      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a><button type="button" class="btn ghost-dark" id="syncNow" hidden style="margin-top:8px;width:100%">Sync with the sheet now</button>
       <p>★ and ✕ marks are saved for everyone, and doublewide marks go to column A of the sheet, so the morning search moves ✕ lots to Passed.</p>
     </div>
   </aside>
@@ -947,6 +947,11 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-sttab]');i
 function mergeOrder(tabKeys){const S=starredLots(),all=S.map(x=>x.k),set=new Set(tabKeys);let q=0;return all.map(k=>set.has(k)?tabKeys[q++]:k)}
 document.addEventListener('click',e=>{if(e.target.closest('.shandle')||Date.now()-JUSTDRAG<400)return;const r=e.target.closest('[data-hstar]');if(!r)return;const x=starredLots()[+r.dataset.hstar];if(x)hOpen(x)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('[data-hstar]'))e.target.click()});
+
+// Hub version only: pull the sheet now (new lots, marks to column A) instead of waiting for the 8:15 sync.
+{const b=document.getElementById('syncNow');if(b&&window.LG_HUB){b.hidden=false;b.onclick=async()=>{b.disabled=true;b.textContent='Syncing…';
+  try{await LG_HUB.syncNow();toast('Synced with the sheet. Reloading…');setTimeout(()=>location.reload(),900)}
+  catch(e){toast("The sync didn't run. Try again in a minute.");b.disabled=false;b.textContent='Sync with the sheet now'}}}}
 function compsFor(l){return COMPS[l.tab]||COMPS[`${l.c} County, TN`]||null}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 // Active and under-contract listings in the same comps area: the competition today.

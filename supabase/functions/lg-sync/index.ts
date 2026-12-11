@@ -30,8 +30,11 @@ async function caller(req: Request): Promise<string | null> {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
   const { data, error } = await db.auth.getUser(token); // checks the sign-in with Supabase itself
-  if (error || !data.user || data.user.app_metadata?.lg !== true) return null;
-  return data.user.email || data.user.id;
+  if (error || !data.user) return null;
+  if (data.user.app_metadata?.lg === true) return data.user.email || data.user.id;
+  // Hub admins (Allen, James, Steve) may start a sync with their own sign-in (approved by James, Dec 11).
+  const { data: p } = await db.from("people").select("id").eq("auth_user_id", data.user.id).eq("role", "admin").eq("active", true).maybeSingle();
+  return p ? (data.user.email || data.user.id) : null;
 }
 
 /* ---------- Google Sheets ---------- */
