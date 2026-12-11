@@ -435,6 +435,15 @@ td.need{white-space:nowrap;width:1%}
 .sttabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 6px;overflow-x:auto}
 .sttab{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:8px 12px 10px;min-height:40px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
 .sttab span{font-weight:400;margin-left:2px}.sttab.on{color:var(--ink);border-bottom-color:var(--yellow)}.sttab:hover{color:var(--ink)}
+
+.tmodal{position:fixed;inset:0;z-index:60;background:rgba(15,20,26,.5);display:grid;place-items:center;padding:16px}
+.tmodal[hidden]{display:none}.tbox{background:var(--panel);color:var(--ink);border-radius:12px;width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.thead{display:flex;align-items:center;justify-content:space-between}.thead h2{margin:0;font-size:22px}.thead .x{border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--muted);min-width:40px;min-height:40px}
+.tnote{color:var(--muted);font-size:14px;margin:8px 0}.trow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.trow b{display:block}.trow small{color:var(--muted)}.trow .grow{flex:1;min-width:0}.tst{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--panel2)}
+.tform{display:grid;gap:10px;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}.tform h3{margin:0;font-size:16px}
+.tform label{display:grid;gap:4px;font-size:14px;font-weight:600}.tform input{font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.tlink{word-break:break-all;font-size:12px;background:var(--panel2);padding:8px;border-radius:6px;user-select:all}
 </style>
 </head>
 <body>
@@ -446,7 +455,7 @@ td.need{white-space:nowrap;width:1%}
     <div class="sub">Deals</div>
     <div class="nav" id="deals"></div>
     <div class="side-foot">
-      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a><button type="button" class="btn ghost-dark" id="syncNow" hidden style="margin-top:8px;width:100%">Sync with the sheet now</button>
+      <a class="btn ghost-dark" id="sheetLink" target="_blank" rel="noopener">Open the lot sheet</a><button type="button" class="btn ghost-dark" id="syncNow" hidden style="margin-top:8px;width:100%">Sync with the sheet now</button><button type="button" class="btn ghost-dark" id="teamBtn" hidden style="margin-top:8px;width:100%">Sales team</button><div id="whoami" hidden style="margin-top:10px;font-size:13px;color:#AEB8C2"></div>
       <p>★ and ✕ marks are saved for everyone, and doublewide marks go to column A of the sheet, so the morning search moves ✕ lots to Passed.</p>
     </div>
   </aside>
@@ -952,6 +961,31 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.
 {const b=document.getElementById('syncNow');if(b&&window.LG_HUB){b.hidden=false;b.onclick=async()=>{b.disabled=true;b.textContent='Syncing…';
   try{await LG_HUB.syncNow();toast('Synced with the sheet. Reloading…');setTimeout(()=>location.reload(),900)}
   catch(e){toast("The sync didn't run. Try again in a minute.");b.disabled=false;b.textContent='Sync with the sheet now'}}}}
+
+// Hub version only: who's signed in, sign out, and (admins) the sales team.
+(async()=>{if(!window.LG_HUB)return;await LG_HUB.ready;const me=LG_HUB.me||{};
+  const w=document.getElementById('whoami');if(w){w.hidden=false;w.innerHTML=`Signed in as ${esc(me.name||'')}${me.role==='sales_rep'?' (sales rep)':''} · <a href="#" id="signout" style="color:inherit">Sign out</a>`;
+    document.getElementById('signout').onclick=e=>{e.preventDefault();LG_HUB.signOut()}}
+  const tb=document.getElementById('teamBtn');if(!tb||!me.admin)return;tb.hidden=false;
+  const M=document.getElementById('tmodal'),L=document.getElementById('tmlist'),msg=document.getElementById('tmmsg');
+  const ST={active:'Signed in',invited:'Invite sent',off:'Turned off'};
+  async function load(){L.innerHTML='<div class="tnote">Loading…</div>';
+    try{const r=await LG_HUB.team({action:'list'});const reps=r.reps||[];
+      L.innerHTML=reps.length?reps.map(p=>`<div class="trow"><div class="grow"><b>${esc(p.name||'')}</b><small>${esc(p.email||'')}</small></div><span class="tst">${ST[p.status]||''}</span>${p.status==='off'?`<button class="btn sm" data-ton="${esc(p.id)}">Turn on</button>`:`<button class="btn sm" data-tre="${esc(p.email)}" data-tname="${esc(p.name||'')}">Resend</button><button class="btn sm" data-toff="${esc(p.id)}">Turn off</button>`}</div>`).join(''):'<div class="tnote">No sales reps yet.</div>'}
+    catch(e){L.innerHTML=`<div class="tnote">${esc(e.message||"Couldn't load the team.")}</div>`}}
+  async function invite(name,email){msg.textContent='Sending…';
+    try{const r=await LG_HUB.team({action:'invite',name,email});
+      msg.innerHTML=(r.emailed?`Invite emailed to ${esc(email)}.`:`The email didn't go out.`)+(r.link?` You can also text them this link (it works once):<div class="tlink">${esc(r.link)}</div>`:'');load()}
+    catch(e){msg.textContent=e.message||"The invite didn't go out."}}
+  tb.onclick=()=>{M.hidden=false;msg.textContent='';load();setTimeout(()=>document.getElementById('tmname').focus(),50)};
+  document.getElementById('tmclose').onclick=()=>{M.hidden=true};M.addEventListener('click',e=>{if(e.target===M)M.hidden=true});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!M.hidden)M.hidden=true});
+  document.getElementById('tmform').onsubmit=e=>{e.preventDefault();invite(document.getElementById('tmname').value.trim(),document.getElementById('tmemail').value.trim())};
+  L.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.tre!==undefined){invite(b.dataset.tname,b.dataset.tre);return}
+    const id=b.dataset.toff||b.dataset.ton;if(!id)return;b.disabled=true;
+    try{await LG_HUB.team({action:'active',id,active:!!b.dataset.ton});load()}catch(err){toast(err.message||"That didn't work.");b.disabled=false}});
+})();
 function compsFor(l){return COMPS[l.tab]||COMPS[`${l.c} County, TN`]||null}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 // Active and under-contract listings in the same comps area: the competition today.
@@ -1694,5 +1728,15 @@ aside .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
   });
 }
 </script>
+
+<div class="tmodal" id="tmodal" hidden role="dialog" aria-modal="true" aria-labelledby="tmh"><div class="tbox">
+  <div class="thead"><h2 id="tmh">Sales team</h2><button type="button" class="x" id="tmclose" aria-label="Close">×</button></div>
+  <p class="tnote">Sales reps can do everything in the Lot Pipeline (lots, offers, contracts, deals, Claude), but they can't sign: contracts come to you for signatures. They can't open the Job Tracker or BuildTrack.</p>
+  <div id="tmlist"><div class="tnote">Loading…</div></div>
+  <form id="tmform" class="tform"><h3>Invite a sales rep</h3>
+    <label>Name<input id="tmname" autocomplete="off" required></label>
+    <label>Email<input id="tmemail" type="email" autocomplete="off" required></label>
+    <button class="btn" id="tmgo">Send invite</button><p id="tmmsg" class="tnote" role="status"></p></form>
+</div></div>
 </body>
 </html>

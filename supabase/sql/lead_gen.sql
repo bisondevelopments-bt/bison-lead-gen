@@ -405,7 +405,10 @@ begin
   if to_regclass('public.people') is not null then
     execute 'select name from public.people where auth_user_id = auth.uid() and active limit 1' into v_name;
   end if;
-  return jsonb_build_object('allowed', public.lg_allowed(), 'name', coalesce(v_name, auth.jwt() ->> 'email'));
+  return jsonb_build_object('allowed', public.lg_allowed(),
+    'name', coalesce(v_name, auth.jwt() -> 'app_metadata' ->> 'name', auth.jwt() ->> 'email'),
+    'admin', coalesce(to_regprocedure('public.is_admin()') is not null and public.is_admin(), false),
+    'role', case when auth.jwt() -> 'app_metadata' ->> 'lg_role' = 'sales_rep' then 'sales_rep' else null end);
 end $$;
 revoke all on function public.lg_whoami() from public, anon;
 grant execute on function public.lg_whoami() to authenticated;

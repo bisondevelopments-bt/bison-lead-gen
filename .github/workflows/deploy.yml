@@ -57,6 +57,7 @@ jobs:
           echo "CRON_SECRET=$cron" >> "$GITHUB_ENV"
           : > /tmp/secrets.env
           printf 'LG_CRON_SECRET=%s\n' "$cron" >> /tmp/secrets.env
+          printf 'LG_SITE_URL=%s\n' "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" >> /tmp/secrets.env
           [ -n "$LOT_SHEET_ID" ] && printf 'LOT_SHEET_ID=%s\n' "$LOT_SHEET_ID" >> /tmp/secrets.env
           # Stored base64-encoded so the key's quotes and line breaks survive the env file.
           [ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ] && printf 'GOOGLE_SERVICE_ACCOUNT_JSON=%s\n' "$(echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -c . | base64 -w0)" >> /tmp/secrets.env
@@ -65,6 +66,9 @@ jobs:
       - name: Deploy the sheet sync function
         # It checks sign-ins itself (Lead Gen logins only) so the daily schedule can call it too.
         run: supabase functions deploy lg-sync --remote="$REF" --use-api --no-verify-jwt --yes
+      - name: Deploy the sales team function
+        # Hub admins only; it checks the caller itself.
+        run: supabase functions deploy lg-team --remote="$REF" --use-api --no-verify-jwt --yes
       - name: Schedule the daily sync (8:15 AM CT)
         run: |
           sed -e "s#__FN_URL__#$SUPABASE_URL/functions/v1/lg-sync#" -e "s#__CRON_SECRET__#$CRON_SECRET#" \

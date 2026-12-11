@@ -333,6 +333,7 @@
     return !error;
   };
   hub.syncNow = () => callFn("lg-sync", {});
+  hub.team = (body) => callFn("lg-team", body);
 
   const APIS = { db, assets: assetsApi, sample: sampleApi };
   window.claude = Object.freeze({ use: (name) => ready.then(() => APIS[name] || null) });
