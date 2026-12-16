@@ -190,7 +190,7 @@ async function addLead(lead: Record<string, unknown>, by: string) {
   const row = last + 2; // sheet rows start at 1, plus the header
   const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago" });
   const who = String(lead.by_name || by).split("@")[0];
-  const kind = lead.type === "sb" ? "Site-built lead" : lead.type === "dw" ? "Doublewide lead" : "";
+  const kind = lead.type === "dev" ? "Development lead" : lead.type === "sb" ? "Site-built lead" : lead.type === "dw" ? "Doublewide lead" : "";
   const vals: Record<string, unknown> = {
     note: [kind, `added by hand by ${who} ${today}`].filter(Boolean).join(", "),
     address, url: String(lead.url || "").trim(), county: String(lead.county || "").replace(/\s*county$/i, "").trim(),

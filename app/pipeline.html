@@ -616,7 +616,9 @@ function rentalHTML(l,type){const c=rentalCheck(l,type),R=RENT[type];if(!c)retur
 function sbCalc(l){const house=SB.sqft*SB.psf,cont=(house+SB.site)*SB.cont/100,cost=(l.p||0)+house+SB.site+cont+SB.interest;
   return {house,cont,cost,need:(cost+SB.profit)/(1-SB.sell/100)}}
 const SRC={lots:'On the doublewide list',dropped:'Dropped for doublewides',dekalb:'DeKalb, paused for doublewides',passed:'Passed on the doublewide list'};
-const POOL={dw:()=>ALL.filter(l=>l.src==='lots'||l.src==='passed'),sb:()=>ALL.filter(l=>(l.p??1e9)<=SB.maxPrice&&(l.ac??0)>=.25)};
+// Development tracts (added by hand as a development, or 20+ acres) go on the Developments tab, not the lot lists.
+const DEVLOT=l=>/^development lead/i.test(l.note||'')||(l.ac||0)>=20;
+const POOL={dw:()=>ALL.filter(l=>(l.src==='lots'||l.src==='passed')&&!DEVLOT(l)),sb:()=>ALL.filter(l=>(l.p??1e9)<=SB.maxPrice&&(l.ac??0)>=.25&&!DEVLOT(l)),dev:()=>ALL.filter(l=>DEVLOT(l)&&(l.src==='lots'||l.src==='dekalb'))};
 const VIEWS={
  dw:[['all','All lots',l=>l.m!=='x'],['fav','Favorites',l=>l.m==='y'],['x','Archived lots',l=>l.m==='x']],
  sb:[['all','All lots',l=>l.m!=='x'],['fav','Favorites',l=>l.m==='y'],['x','Archived lots',l=>l.m==='x']],
@@ -660,7 +662,7 @@ function renderNav(){
   const L=allDeals(),open=L.filter(d=>!d.gone),nClosed=L.filter(d=>d.closed).length;
   $('#deals').innerHTML=open.map(d=>`<button class="deal${DEALKEY===d.key?' on':''}" data-deal="${esc(d.key)}"><span class="dn"><span>${esc(d.name)}</span>${d.sub?`<small>${esc(d.sub)}</small>`:''}</span>${EMBLEM[d.st]||''}</button>`).join('')
    +(open.length?'':'<div class="none">No open deals.</div>')+(nClosed?`<div class="none">${nClosed} closed deal${nClosed===1?'':'s'} are off this list (see the Deal Tracker).</div>`:'');
-  {const mkOf=(p,l)=>p==='sb'?(l.a in MK.sb?MK.sb[l.a]:(l.sbPass?'x':'')):(l.a in MK.dw?MK.dw[l.a]:l.m0);$('#n-dw').textContent=POOL.dw().filter(l=>mkOf('dw',l)!=='x').length;$('#n-sb').textContent=POOL.sb().filter(l=>mkOf('sb',l)!=='x').length;}$('#n-dev').textContent='0';
+  {const mkOf=(p,l)=>p==='sb'?(l.a in MK.sb?MK.sb[l.a]:(l.sbPass?'x':'')):(l.a in MK.dw?MK.dw[l.a]:l.m0);$('#n-dw').textContent=POOL.dw().filter(l=>mkOf('dw',l)!=='x').length;$('#n-sb').textContent=POOL.sb().filter(l=>mkOf('sb',l)!=='x').length;}$('#n-dev').textContent=POOL.dev().length;
 }
 function renderTop(){
   const tiles=$('#tiles');
@@ -683,7 +685,7 @@ function renderTop(){
     tiles.innerHTML=`<div class="tile key"><span>Rural target, all-in</span><b>$20k–$25k</b><small>Per finished lot</small></div>
      <div class="tile"><span>Land per lot</span><b>$15k</b><small>Up to $20k with a flag</small></div>
      <div class="tile"><span>Lots per acre</span><b>2.5 / 1</b><small>Sewer / septic</small></div>
-     <div class="tile"><span>Tracts found</span><b>0</b><small>Search not running yet</small></div>`;
+     <div class="tile"><span>Tracts found</span><b>${POOL.dev().length}</b><small>Added by hand or 20+ acres</small></div>`;
   }
   $('#sbAssume').hidden=product!=='sb';$('#rbAssume').hidden=product==='dev';renderRBInputs();
   $('#ctl').hidden=product==='dev';
@@ -727,6 +729,8 @@ function renderBody(){
   html+=`</tbody></table></div><p class="note" style="margin-top:16px">${product==='sb'?'"Must sell for" is the sale price that clears your target profit after every cost and 6% selling. Once site-built comps are in, each lot gets a real profit like the doublewides. ':''}Numbers are estimates, not appraisals. Also on the sheet: ${META.small} lots under ¼ acre.</p>`;
   b.innerHTML=html;
 }
+function tractCalc(ac,price){const lpa=+DEV.lpa||(DEV.util==='sewer'?2.5:1),lots=Math.floor((ac||0)*DEV.usable/100*lpa),land=lots?price/lots:null,allin=land!=null?land+(+DEV.dev):null;
+  const v=land==null?['fail','No lots fit']:land<=DEV.landTarget?['pass','Passes']:land<=DEV.landMax?['flag','Passes with a flag']:['fail','Too expensive'];return{lpa,lots,land,allin,v}}
 function devOut(){
   const lpa=+DEV.lpa||(DEV.util==='sewer'?2.5:1),lots=Math.floor(DEV.acres*DEV.usable/100*lpa),land=lots?DEV.price/lots:null,allin=land!=null?land+(+DEV.dev):null;
   const v=land==null?['fail','No lots fit']:land<=DEV.landTarget?['pass','Passes']:land<=DEV.landMax?['flag','Passes with a flag']:['fail','Too expensive'];
@@ -736,6 +740,12 @@ function devOut(){
    <div>Land cost per lot</div><div>${money(land)}</div><div>Development cost per lot</div><div>${money(+DEV.dev)}</div><div><b>All-in per lot</b></div><div>${money(allin)}</div></div>
    <div><span class="pill ${v[0]}">${v[1]}</span> ${t}</div>`;
 }
+function devTable(){
+  const T=POOL.dev().map(l=>({l,c:tractCalc(l.ac,l.p||0)})).sort((a,b)=>(a.c.land??1e12)-(b.c.land??1e12));
+  if(!T.length)return `<div class="empty"><h3>No tracts yet</h3>Tracts show up here when you add a lead as a development tract, or when a lead is 20+ acres.<br>The development search will add them too once it's turned on.</div>`;
+  return `<table><thead><tr><th>Tract</th><th>County</th><th class="num">Acres</th><th class="num">Asking</th><th class="num">Est. lots</th><th class="num">Land / lot</th><th class="num">All-in / lot</th><th>Check</th></tr></thead><tbody>
+   ${T.map(({l,c},i)=>`<tr data-tract="${i}" tabindex="0" style="cursor:pointer"><td><b>${esc(String(l.a).split(',')[0])}</b> <span class="dim">${esc(String(l.a).split(',').slice(1).join(',').trim())}</span>${l.u&&/^https:\/\//.test(l.u)?` <a href="${esc(l.u)}" target="_blank" rel="noopener" class="dim">listing ↗</a>`:''}${l.note?`<div class="dim" style="font-size:12px">${esc(l.note)}</div>`:''}</td><td>${esc(l.c||'—')}</td><td class="num">${l.ac??'—'}</td><td class="num">${l.p!=null?money(l.p):'—'}</td><td class="num">${c.lots}</td><td class="num">${money(c.land)}</td><td class="num">${money(c.allin)}</td><td><span class="pill ${c.v[0]}">${c.v[1]}</span></td></tr>`).join('')}
+   </tbody></table><p class="note" style="padding:8px 12px">Uses the usable %, lots per acre and development cost in the quick check above. Click a tract to load it into the quick check.</p>`}
 function renderDev(){
   const f=[['acres','Acres'],['price','Asking price'],['usable','Usable %'],['lpa','Lots per acre (blank = 2.5 sewer / 1 septic)'],['dev','Development cost per lot']];
   $('#body').innerHTML=`<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
@@ -743,7 +753,7 @@ function renderDev(){
    <label>Utilities<select data-d="util"><option value="septic"${DEV.util==='septic'?' selected':''}>Septic</option><option value="sewer"${DEV.util==='sewer'?' selected':''}>Sewer</option></select></label></div>
    <p class="note" style="margin:10px 0 0">Development cost starts at $22,500, the middle of your $20k–$25k rural target. City deals ran $40k–$85k.</p></div>
    <div class="card"><h3>Result</h3><div class="out" id="devOut"></div></div></div>
-   <div class="tablewrap"><div class="empty"><h3>No tracts yet</h3>The development search looks for 5+ acre tracts east of Davidson and ranks them by land cost per lot.<br>It starts filling this list once the development search skill is turned on.</div></div>`;
+   <div class="tablewrap">${devTable()}</div>`;
   devOut();
 }
 // Comps overview for the lot's area, from Sandi's weekly RealTracs workbook (Comps - Land + Doublewide).
@@ -990,6 +1000,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.
 // Hub version only: add a lead by hand (it goes on the sheet's Lots tab, then syncs in).
 (async()=>{if(!window.LG_HUB)return;await LG_HUB.ready;
   document.querySelectorAll('[data-addlead][hidden]').forEach(b=>b.hidden=false);
+  let want=null;try{want=sessionStorage.getItem('lg-open');sessionStorage.removeItem('lg-open')}catch(_){}
+  if(want){for(let i=0;i<60&&!ALL.length;i++)await new Promise(r=>setTimeout(r,250));
+    const norm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),l=ALL.find(x=>norm(x.a)===norm(want));
+    if(l){leaveHome();if(DEVLOT(l)){setProduct('dev');toast('Added: '+String(l.a).split(',')[0]+' is on the Developments tab')}else{setProduct('dw');openLot(l);toast('Added: '+String(l.a).split(',')[0])}}}
   const M=document.getElementById('almodal'),msg=document.getElementById('almsg'),go=document.getElementById('algo');
   const open=()=>{M.hidden=false;msg.textContent='';setTimeout(()=>document.getElementById('al-a').focus(),50)};
   document.addEventListener('click',e=>{if(e.target.closest('[data-addlead]'))open()});
@@ -1004,7 +1018,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.
     go.disabled=true;go.textContent='Adding… (about 20 seconds)';msg.textContent='';
     try{const r=await LG_HUB.addLead(lead);
       if(r&&r.exists){msg.textContent=`That lot is already in the pipeline (${r.status==='active'?'on the Lots tab':r.status.replace('_',' ')}): ${r.address}.`;go.disabled=false;go.textContent='Add lead';return}
-      msg.textContent='Added. Loading it in…';setTimeout(()=>location.reload(),700)}
+      try{sessionStorage.setItem('lg-open',lead.address.toLowerCase())}catch(_){}msg.textContent='Added. Loading it in…';setTimeout(()=>location.reload(),700)}
     catch(err){msg.textContent=err.message||"It didn't save. Try again.";go.disabled=false;go.textContent='Add lead'}};
 })();
 function compsFor(l){return COMPS[l.tab]||COMPS[`${l.c} County, TN`]||null}
@@ -1643,7 +1657,10 @@ $('#deals').addEventListener('click',e=>{const b=e.target.closest('button[data-d
 $('#county').addEventListener('input',()=>{county=$('#county').value;renderNav();renderBody()});
 $('#body').addEventListener('click',e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const b=e.target.closest('button[data-mk]');
   if(b){setMark(ALL[+r.dataset.i],b.dataset.mk);return}openLot(ALL[+r.dataset.i])});
-$('#body').addEventListener('input',e=>{const k=e.target.dataset.d;if(!k)return;DEV[k]=k==='util'?e.target.value:(e.target.value===''?'':+e.target.value);save('lp-dev',DEV);devOut()});
+$('#body').addEventListener('input',e=>{const k=e.target.dataset.d;if(!k)return;DEV[k]=k==='util'?e.target.value:(e.target.value===''?'':+e.target.value);save('lp-dev',DEV);devOut();const tw=$('#body .tablewrap');if(tw&&product==='dev'&&k!=='acres'&&k!=='price')tw.innerHTML=devTable()});
+$('#body').addEventListener('click',e=>{if(product!=='dev'||e.target.closest('a'))return;const r=e.target.closest('[data-tract]');if(!r)return;
+  const T=POOL.dev().map(l=>({l,c:tractCalc(l.ac,l.p||0)})).sort((a,b)=>(a.c.land??1e12)-(b.c.land??1e12)),x=T[+r.dataset.tract];if(!x)return;
+  DEV.acres=x.l.ac||0;DEV.price=x.l.p||0;save('lp-dev',DEV);renderDev();window.scrollTo({top:0,behavior:'smooth'});toast('Loaded '+String(x.l.a).split(',')[0]+' into the quick check')});
 $('#rbAssume').addEventListener('change',e=>{const k=e.target.dataset.rk,t=e.target.dataset.rt;if(!k||!t)return;const v=+e.target.value;if(!isNaN(v))RB[t][k]=v;save('lp-rent3',RB);applyRB();renderRBInputs();renderNav();renderBody();if(sel)openLot(sel)});
 $('#sbInputs').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const v=+e.target.value;if(!isNaN(v))SB[k]=v;save('lp-sb2',SB);renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody()});
 $('#det').addEventListener('click',e=>{if(e.target.id==='offerBtn'&&sel)offerForm(sel)});
@@ -1762,7 +1779,7 @@ aside .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
 
 <div class="tmodal" id="almodal" hidden role="dialog" aria-modal="true" aria-labelledby="alh"><div class="tbox">
   <div class="thead"><h2 id="alh">Add a lead</h2><button type="button" class="x" id="alclose" aria-label="Close">×</button></div>
-  <p class="tnote">It goes on the Lots tab of the Lot Pipeline sheet, where comps, costs and profit are worked out, then shows up here. It's on both the Doublewide and Site-built tabs.</p>
+  <p class="tnote">It goes on the Lots tab of the Lot Pipeline sheet, where comps, costs and profit are worked out, then opens here. Lots show on the Doublewide and Site-built tabs; development tracts (or anything 20+ acres) on the Developments tab.</p>
   <form id="alform" class="tform" style="border:0;margin:0;padding:0" novalidate>
     <label>Address <small class="tnote" style="margin:0;font-weight:400">street, city, TN and ZIP</small><input id="al-a" autocomplete="off" placeholder="123 Main St, Lebanon, TN 37087" required></label>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
@@ -1775,7 +1792,7 @@ aside .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
     <fieldset style="border:0;padding:0;margin:0"><legend style="font-size:14px;font-weight:600;margin-bottom:4px">For</legend>
       <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:14px"><input type="radio" name="al-t" value="dw" checked> Doublewide</label>
       <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:14px"><input type="radio" name="al-t" value="sb"> Site-built</label>
-      <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="al-t" value=""> Either</label></fieldset>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:14px"><input type="radio" name="al-t" value=""> Either</label><label style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="al-t" value="dev"> Development tract</label></fieldset>
     <label>Notes <small class="tnote" style="margin:0;font-weight:400">optional: who it came from, utilities, anything known</small><textarea id="al-n" rows="3" style="font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)"></textarea></label>
     <button class="btn primary" id="algo">Add lead</button><p id="almsg" class="tnote" role="status"></p>
   </form>
