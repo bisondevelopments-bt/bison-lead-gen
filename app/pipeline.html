@@ -485,7 +485,7 @@ td.need{white-space:nowrap;width:1%}
         <input type="search" id="q" placeholder="Search address, city, subdivision, MLS #" aria-label="Search lots">
         <select id="county" aria-label="County"><option value="">All counties</option></select>
         <select id="sort" aria-label="Sort"></select>
-        <div class="lmseg" role="group" aria-label="View as"><button type="button" data-lm="list" class="on">List</button><button type="button" data-lm="map">Map</button></div>
+        <button type="button" class="btn" data-addlead hidden style="margin-left:auto">+ Add a lead</button><div class="lmseg" role="group" aria-label="View as"><button type="button" data-lm="list" class="on">List</button><button type="button" data-lm="map">Map</button></div>
       </div>
     </div>
     <div class="body" id="body"></div>
@@ -986,6 +986,27 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.
     const id=b.dataset.toff||b.dataset.ton;if(!id)return;b.disabled=true;
     try{await LG_HUB.team({action:'active',id,active:!!b.dataset.ton});load()}catch(err){toast(err.message||"That didn't work.");b.disabled=false}});
 })();
+
+// Hub version only: add a lead by hand (it goes on the sheet's Lots tab, then syncs in).
+(async()=>{if(!window.LG_HUB)return;await LG_HUB.ready;
+  document.querySelectorAll('[data-addlead][hidden]').forEach(b=>b.hidden=false);
+  const M=document.getElementById('almodal'),msg=document.getElementById('almsg'),go=document.getElementById('algo');
+  const open=()=>{M.hidden=false;msg.textContent='';setTimeout(()=>document.getElementById('al-a').focus(),50)};
+  document.addEventListener('click',e=>{if(e.target.closest('[data-addlead]'))open()});
+  document.getElementById('alclose').onclick=()=>{M.hidden=true};M.addEventListener('click',e=>{if(e.target===M)M.hidden=true});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!M.hidden)M.hidden=true});
+  document.getElementById('alform').onsubmit=async e=>{e.preventDefault();
+    const v=id=>document.getElementById(id).value.trim();
+    const lead={address:v('al-a'),price:v('al-p'),acres:v('al-ac'),county:v('al-c'),url:v('al-u'),notes:v('al-n'),type:(document.querySelector('input[name="al-t"]:checked')||{}).value||''};
+    if(!/,/.test(lead.address)){msg.textContent='Type the full address: street, city, TN and ZIP.';return}
+    if(!(Number(String(lead.price).replace(/[$,\s]/g,''))>0)){msg.textContent='Type the asking price.';return}
+    if(lead.url&&!/^https?:\/\//i.test(lead.url))lead.url='https://'+lead.url;
+    go.disabled=true;go.textContent='Adding… (about 20 seconds)';msg.textContent='';
+    try{const r=await LG_HUB.addLead(lead);
+      if(r&&r.exists){msg.textContent=`That lot is already in the pipeline (${r.status==='active'?'on the Lots tab':r.status.replace('_',' ')}): ${r.address}.`;go.disabled=false;go.textContent='Add lead';return}
+      msg.textContent='Added. Loading it in…';setTimeout(()=>location.reload(),700)}
+    catch(err){msg.textContent=err.message||"It didn't save. Try again.";go.disabled=false;go.textContent='Add lead'}};
+})();
 function compsFor(l){return COMPS[l.tab]||COMPS[`${l.c} County, TN`]||null}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 // Active and under-contract listings in the same comps area: the competition today.
@@ -1398,7 +1419,7 @@ function renderHome(){
   const soon=uc.filter(d=>d.close&&daysTo(d.close)>=0&&daysTo(d.close)<=30),next=uc.filter(d=>d.close&&daysTo(d.close)>=0).sort((a,b)=>a.close.localeCompare(b.close))[0];
   const todos=homeTodos(open),mine=(HOMEDOC.todos&&HOMEDOC.todos.items)||[],watch=HOMEDOC.watch||{};
   const row=d=>`<button class="hrow" data-hdeal="${esc(d.key)}"><span><b>${esc(d.name)}</b><small>${d.st==='contract'?(d.close?(daysTo(d.close)<0?`Closing date passed (${esc(shortD(d.close))})`:`Closes ${esc(shortD(d.close))} · ${esc(inDays(d.close))}`):'No closing date yet'):esc(d.sub||'')}${d.price?' · '+money(d.price):''}</small></span>${EMBLEM[d.st]||''}</button>`;
-  el.innerHTML=`<div class="hhead"><div><h2>Dashboard</h2><div class="note">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div><button class="btn primary" id="ncStart">+ Start new contract</button></div>
+  el.innerHTML=`<div class="hhead"><div><h2>Dashboard</h2><div class="note">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div></div><span style="display:flex;gap:8px;flex-wrap:wrap">${window.LG_HUB?'<button class="btn" data-addlead>+ Add a lead</button>':''}<button class="btn primary" id="ncStart">+ Start new contract</button></span></div>
    <div class="htiles">
     <div class="tile key"><span>Under contract</span><b>${uc.length}</b><small>${next?`Next closing: ${esc(next.name)}, ${esc(shortD(next.close))}`:'No upcoming closings'}</small></div>
     <div class="tile"><span>Offers out</span><b>${out.length}</b><small>${ctr?plural(ctr,'counter offer')+' to answer':'Waiting to hear back'}</small></div>
@@ -1737,6 +1758,27 @@ aside .mark:hover{box-shadow:0 0 0 3px rgba(245,183,0,.35)}
     <label>Name<input id="tmname" autocomplete="off" required></label>
     <label>Email<input id="tmemail" type="email" autocomplete="off" required></label>
     <button class="btn" id="tmgo">Send invite</button><p id="tmmsg" class="tnote" role="status"></p></form>
+</div></div>
+
+<div class="tmodal" id="almodal" hidden role="dialog" aria-modal="true" aria-labelledby="alh"><div class="tbox">
+  <div class="thead"><h2 id="alh">Add a lead</h2><button type="button" class="x" id="alclose" aria-label="Close">×</button></div>
+  <p class="tnote">It goes on the Lots tab of the Lot Pipeline sheet, where comps, costs and profit are worked out, then shows up here. It's on both the Doublewide and Site-built tabs.</p>
+  <form id="alform" class="tform" style="border:0;margin:0;padding:0" novalidate>
+    <label>Address <small class="tnote" style="margin:0;font-weight:400">street, city, TN and ZIP</small><input id="al-a" autocomplete="off" placeholder="123 Main St, Lebanon, TN 37087" required></label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+      <label>Asking price<input id="al-p" inputmode="decimal" placeholder="$45,000" required></label>
+      <label>Acres<input id="al-ac" inputmode="decimal" placeholder="1.5"></label>
+      <label>County<input id="al-c" list="al-cl" placeholder="Wilson"></label>
+    </div>
+    <datalist id="al-cl"><option>Wilson</option><option>Sumner</option><option>Rutherford</option><option>Trousdale</option><option>Smith</option><option>DeKalb</option><option>Cannon</option><option>Macon</option><option>Putnam</option><option>Jackson</option><option>Clay</option><option>Overton</option><option>White</option><option>Warren</option></datalist>
+    <label>Listing link <small class="tnote" style="margin:0;font-weight:400">optional</small><input id="al-u" type="url" placeholder="https://"></label>
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-size:14px;font-weight:600;margin-bottom:4px">For</legend>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:14px"><input type="radio" name="al-t" value="dw" checked> Doublewide</label>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:14px"><input type="radio" name="al-t" value="sb"> Site-built</label>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="al-t" value=""> Either</label></fieldset>
+    <label>Notes <small class="tnote" style="margin:0;font-weight:400">optional: who it came from, utilities, anything known</small><textarea id="al-n" rows="3" style="font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)"></textarea></label>
+    <button class="btn primary" id="algo">Add lead</button><p id="almsg" class="tnote" role="status"></p>
+  </form>
 </div></div>
 </body>
 </html>

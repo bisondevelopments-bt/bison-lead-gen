@@ -31,7 +31,7 @@ HEAD = f"""<meta name="theme-color" content="#1D2733">
 <link rel="icon" href="icon-192.png?v=3">
 <script src="config.js"></script>
 <script src="{SUPABASE_JS}"></script>
-<script src="lg-adapter.js?v=1"></script>
+<script src="lg-adapter.js?v=2"></script>
 """
 
 def page(src, out):

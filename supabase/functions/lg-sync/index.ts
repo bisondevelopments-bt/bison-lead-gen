@@ -164,11 +164,60 @@ async function sync(mode: "marks" | "full", by: string) {
   return { leads: leads.length, lots: counts["Lots"] ?? 0, pushed: ok.length, gone: gone.length, closed: closedNow ?? 0, tabs: counts };
 }
 
+
+/* ---------- a lead added by hand in the app ----------
+   Written into the plain columns of the next empty row on the Lots tab (never into the formula columns, which
+   work out comps, costs and profit by themselves), then the normal sync brings it into the app. */
+const COLS: Record<string, string> = {
+  note: "note (optional)", address: "address", url: "listing url", county: "county", price: "price", acres: "acres",
+  mhs: "manufactured-home status", sewer: "sewer", water: "water", sub: "subdivision", notes: "notes", mls: "mls #", seen: "first seen",
+};
+async function addLead(lead: Record<string, unknown>, by: string) {
+  const address = String(lead.address || "").replace(/\s+/g, " ").trim();
+  if (!address || !/,/.test(address)) throw new Error("Give the full address: street, city, TN and ZIP (e.g. 123 Main St, Lebanon, TN 37087).");
+  const price = Number(String(lead.price ?? "").replace(/[$,\s]/g, ""));
+  if (!(price > 0)) throw new Error("Give the asking price.");
+  const { data: dup } = await db.from("lg_leads").select("address,status").ilike("address", address).limit(1);
+  if (dup && dup.length) return { exists: true, status: dup[0].status, address: dup[0].address };
+  const token = await googleToken();
+  const tab = (await readTabs(token, ["Lots"]))["Lots"];
+  const head = (tab[0] || []).map((h) => String(h ?? "").trim().toLowerCase());
+  const at = (k: string) => head.indexOf(COLS[k]);
+  const ai = at("address");
+  if (ai < 0) throw new Error("Couldn't find the Address column on the Lots tab.");
+  let last = 0;
+  tab.forEach((r, i) => { if (i && String(r[ai] ?? "").trim()) last = i; });
+  const row = last + 2; // sheet rows start at 1, plus the header
+  const today = new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago" });
+  const who = String(lead.by_name || by).split("@")[0];
+  const kind = lead.type === "sb" ? "Site-built lead" : lead.type === "dw" ? "Doublewide lead" : "";
+  const vals: Record<string, unknown> = {
+    note: [kind, `added by hand by ${who} ${today}`].filter(Boolean).join(", "),
+    address, url: String(lead.url || "").trim(), county: String(lead.county || "").replace(/\s*county$/i, "").trim(),
+    price, acres: lead.acres ? Number(lead.acres) || "" : "", sub: String(lead.sub || "").trim(),
+    notes: String(lead.notes || "").trim(), mls: String(lead.mls || "").trim(), seen: today,
+  };
+  const data = Object.entries(vals).filter(([k, v]) => at(k) >= 0 && v !== "" && v != null)
+    .map(([k, v]) => ({ range: `${q("Lots")}!${colLetter(at(k))}${row}`, values: [[v]] }));
+  await sheets(token, "/values:batchUpdate", { method: "POST", body: JSON.stringify({ valueInputOption: "USER_ENTERED", data }) });
+  return { added: true, row, address };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const by = await caller(req);
   if (!by) return json({ error: "Not allowed" }, 401);
   const body = await req.json().catch(() => ({}));
+  if (body?.action === "add_lead") {
+    try {
+      const r = await addLead(body.lead || {}, by);
+      if (r.exists) return json({ ok: true, ...r });
+      const synced = await sync("full", by);
+      return json({ ok: true, ...r, synced });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  }
   const mode = body?.mode === "marks" ? "marks" : "full";
   try {
     return json({ ok: true, mode, ...(await sync(mode, by)) });

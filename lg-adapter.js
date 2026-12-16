@@ -240,7 +240,7 @@
     const { data, error } = await sb.functions.invoke(name, { body });
     if (error) {
       let info = {}; try { info = await error.context.json(); } catch (_) {}
-      throw err(info.code || "unavailable", info.message || error.message);
+      throw err(info.code || "unavailable", info.message || info.error || error.message);
     }
     return data;
   }
@@ -305,7 +305,8 @@
     return {
       lots: rows.map(toLot),
       deals: (dm && dm.data && dm.data.deals) || [],
-      meta: { snap, sheet: CFG.sheet || "", dealsSnap: (dm && dm.data && dm.data.snap) || "" },
+      meta: { snap, sheet: CFG.sheet || "", dealsSnap: (dm && dm.data && dm.data.snap) || "",
+        passed: rows.filter((r) => r.status === "passed").length, dropped: rows.filter((r) => r.status === "dropped").length },
     };
   }
   async function metaFile(id) {
@@ -334,6 +335,7 @@
   };
   hub.syncNow = () => callFn("lg-sync", {});
   hub.team = (body) => callFn("lg-team", body);
+  hub.addLead = (lead) => callFn("lg-sync", { action: "add_lead", lead: { ...lead, by_name: hub.me && hub.me.name } });
 
   const APIS = { db, assets: assetsApi, sample: sampleApi };
   window.claude = Object.freeze({ use: (name) => ready.then(() => APIS[name] || null) });
