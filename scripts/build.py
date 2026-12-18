@@ -8,6 +8,10 @@ the anon key only works together with a Lead Gen sign-in, and the database rules
 import json, os, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The code all three Bison apps share lives in the Job Tracker repo and is served from its site (same web address host).
+HUB_JS = os.environ.get("BISON_HUB_JS", "/bison-job-tracker/bison-hub.js")
+import hashlib
+LG_V = hashlib.sha256(open(os.path.join(ROOT, "lg-adapter.js"), "rb").read()).hexdigest()[:10]
 SITE = os.path.join(ROOT, "site")
 SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"
 
@@ -31,7 +35,8 @@ HEAD = f"""<meta name="theme-color" content="#1D2733">
 <link rel="icon" href="icon-192.png?v=3">
 <script src="config.js"></script>
 <script src="{SUPABASE_JS}"></script>
-<script src="lg-adapter.js?v=2"></script>
+<script src="{HUB_JS}"></script>
+<script src="lg-adapter.js?v={LG_V}"></script>
 """
 
 def page(src, out):

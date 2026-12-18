@@ -11,13 +11,12 @@
 (function () {
   "use strict";
   const CFG = window.LG_CONFIG || {};
-  const LINK_TYPE = ((location.hash || "").match(/type=(invite|recovery)/) || [])[1] || "";
-  const sb = window.supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  const H = window.BisonHub; // shared with the Job Tracker and BuildTrack (bison-hub.js)
+  const sb = H.connect(CFG);
   const hub = { me: null };
   window.lgSupabase = sb;
   window.LG_HUB = hub;
-  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  const lsGet = H.lsGet, lsSet = H.lsSet;
   const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
   const err = (code, message) => Object.assign(new Error(message), { code });
 
@@ -25,72 +24,9 @@
   const ready = new Promise((r) => (resolveReady = r));
   hub.ready = ready;
 
-  /* ---------- sign-in ---------- */
-  const STYLE = `<style>
-#lg-login{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#1D2733;font:16px/1.45 "Barlow",system-ui,-apple-system,sans-serif;padding:16px;overflow:auto}
-#lg-login form{background:#fff;color:#1D2733;border-radius:12px;padding:28px 24px;width:min(380px,100%);display:grid;gap:14px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
-#lg-login .b{display:flex;align-items:center;gap:10px;font:700 24px "Barlow",system-ui,sans-serif}
-#lg-login .m{width:32px;height:32px;background:#F5B700;border-radius:5px;display:grid;place-items:center;font-size:19px}
-#lg-login label{display:grid;gap:5px;font-size:14px;font-weight:600;color:#5C6975}
-#lg-login input{font:inherit;color:#1D2733;border:1px solid #D2D8D5;border-radius:6px;padding:10px 12px}
-#lg-login input:focus{outline:3px solid #F5B700;outline-offset:1px}
-#lg-login button{font:inherit;font-weight:700;border:0;border-radius:6px;padding:11px;background:#F5B700;color:#1D2733;cursor:pointer}
-#lg-login button.link{background:none;padding:0;font-weight:600;color:#2F5F8A;justify-self:start;font-size:14px}
-#lg-login button:disabled{opacity:.6}
-#lg-login p{margin:0;font-size:14px;min-height:20px;color:#B83227}#lg-login p.ok{color:#2E7D4F}
-#lg-login .note{color:#5C6975;font-size:14px;margin:-6px 0 0}</style>`;
-  const BRAND = `<div class="b"><span class="m">B</span>Lot Pipeline</div>`;
-  function screen(html) {
-    let el = document.getElementById("lg-login");
-    if (!el) { el = document.createElement("div"); el.id = "lg-login"; document.body.appendChild(el); }
-    el.innerHTML = STYLE + html;
-    return el;
-  }
-  function loginScreen(msg) {
-    const el = screen(`<form autocomplete="on">${BRAND}
-<p class="note">Sign in with your Bison login (the same one as the Job Tracker).</p>
-<label>Email<input id="lg-email" type="email" autocomplete="username" required></label>
-<label>Password<input id="lg-pass" type="password" autocomplete="current-password" required></label>
-<button id="lg-go">Sign in</button><button type="button" class="link" id="lg-forgot">Forgot your password?</button><p id="lg-msg" role="alert"></p></form>`);
-    const m = el.querySelector("#lg-msg");
-    if (msg) m.textContent = msg;
-    el.querySelector("#lg-email").value = lsGet("lg_last_email") || lsGet("jt_last_email") || "";
-    el.querySelector("form").onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = el.querySelector("#lg-go"), email = el.querySelector("#lg-email").value.trim();
-      btn.disabled = true; btn.textContent = "Signing in…"; m.textContent = "";
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: el.querySelector("#lg-pass").value });
-      btn.disabled = false; btn.textContent = "Sign in";
-      if (error) { m.textContent = "That email or password didn't work."; return; }
-      lsSet("lg_last_email", email);
-      afterSignIn(data.session);
-    };
-    el.querySelector("#lg-forgot").onclick = async () => {
-      const email = el.querySelector("#lg-email").value.trim();
-      if (!email) { m.textContent = "Type your email above first."; return; }
-      await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-      m.className = "ok"; m.textContent = "If that email is on the team, a link to set a new password is on its way.";
-    };
-    setTimeout(() => el.querySelector(el.querySelector("#lg-email").value ? "#lg-pass" : "#lg-email").focus(), 50);
-  }
-  function setPasswordScreen(session, kind) {
-    const el = screen(`<form autocomplete="on">${BRAND}
-<p class="note">${kind === "invite" ? "Welcome! Choose a password." : "Choose a new password."}</p>
-<label>New password<input id="lg-p1" type="password" autocomplete="new-password" minlength="8" required></label>
-<label>Type it again<input id="lg-p2" type="password" autocomplete="new-password" minlength="8" required></label>
-<button id="lg-go">Save password</button><p id="lg-msg" role="alert"></p></form>`);
-    const m = el.querySelector("#lg-msg");
-    el.querySelector("form").onsubmit = async (e) => {
-      e.preventDefault();
-      const p1 = el.querySelector("#lg-p1").value, p2 = el.querySelector("#lg-p2").value;
-      if (p1 !== p2) { m.textContent = "The two passwords don't match."; return; }
-      if (p1.length < 8) { m.textContent = "Use at least 8 characters."; return; }
-      const { error } = await sb.auth.updateUser({ password: p1 });
-      if (error) { m.textContent = error.message || "Couldn't save the password."; return; }
-      history.replaceState(null, "", location.pathname + location.search);
-      afterSignIn(session);
-    };
-  }
+  /* ---------- sign-in: shared ---------- */
+  const login = H.signIn(sb, { key: "lg", app: "Lot Pipeline", mark: "B", note: "Sign in with your Bison login (the same one as the Job Tracker).", onSignedIn: (s) => afterSignIn(s) });
+  const loginScreen = (msg) => login.login(msg);
   async function afterSignIn(session) {
     const { data: me, error } = await sb.rpc("lg_whoami");
     if (error || !me || !me.allowed) {
@@ -99,7 +35,7 @@
       return;
     }
     hub.me = me;
-    const el = document.getElementById("lg-login"); if (el) el.remove();
+    login.close();
     await swReady; await sendToken(session);
     try { await loadDocs(); } catch (e) { console.error(e); }
     ensureChannel();
@@ -111,13 +47,7 @@
   });
   hub.signOut = () => sb.auth.signOut();
   if (/[?&]logout\b/.test(location.search)) sb.auth.signOut();
-  const boot = async () => {
-    const { data } = await sb.auth.getSession();
-    const s = data.session;
-    if (s && LINK_TYPE) return setPasswordScreen(s, LINK_TYPE);
-    if (s) afterSignIn(s); else loginScreen();
-  };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", login.boot); else login.boot();
 
   /* ---------- service worker: serves deal files at blob/<id> with the sign-in token ---------- */
   let swReady = Promise.resolve();
@@ -236,37 +166,8 @@
   });
 
   /* ---------- sample: Claude, through the hub's jt-ai function ---------- */
-  async function callFn(name, body) {
-    const { data, error } = await sb.functions.invoke(name, { body });
-    if (error) {
-      let info = {}; try { info = await error.context.json(); } catch (_) {}
-      throw err(info.code || "unavailable", info.message || info.error || error.message);
-    }
-    return data;
-  }
-  const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
-  function parseJSON(t) {
-    const s = String(t || "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
-    try { return JSON.parse(s); } catch (_) {}
-    const m = s.match(/[\[{][\s\S]*[\]}]/);
-    if (m) { try { return JSON.parse(m[0]); } catch (_) {} }
-    throw err("invalid_json", "The answer wasn't valid JSON");
-  }
-  async function run(input, opts, wantJson) {
-    opts = opts || {};
-    const msgs = typeof input === "string" ? [{ role: "user", content: input }] : input.map((m) => ({ role: m.role, content: String(m.content) }));
-    if (opts.images) {
-      const list = opts.images instanceof Blob ? [opts.images] : Array.from(opts.images);
-      const imgs = await Promise.all(list.slice(0, 5).map(async (b) => ({ media_type: b.type || "image/jpeg", data: await b64(b) })));
-      for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === "user") { msgs[i].images = imgs; break; }
-    }
-    const r = await callFn("jt-ai", { messages: msgs, tools: [], tier: opts.modelTier || "default", json: !!wantJson });
-    return { text: r.text || "", truncated: r.stop === "truncated", modelTierApplied: opts.modelTier || "default" };
-  }
-  const sampleApi = Object.assign((input, opts) => run(input, opts, false), {
-    json: async (input, opts) => parseJSON((await run(input, opts, true)).text),
-    limits: async () => ({ maxInputBytes: 65536, images: 5, tools: false }),
-  });
+  const callFn = (name, body) => H.callFn(sb, name, body);
+  const sampleApi = H.sample(sb, { maxInputBytes: 65536, images: 5, tools: false });
 
   /* ---------- lots, comps and rents: what the app used to read from data/*.json ---------- */
   const IDS = new Map(); // address -> lead id, for marks
