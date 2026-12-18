@@ -169,9 +169,14 @@ def api(method, path, body=None, prefer=None):
 
 
 def load(county, rows):
-    api("DELETE", "lg_parcels?county=eq." + urllib.parse.quote(county))
+    # Update in place, then drop the county's parcels that weren't in this download (a big delete-first times out).
+    start = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 5))
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for r in rows:
+        r["loaded_at"] = now
     for i in range(0, len(rows), 400):
         api("POST", "lg_parcels", rows[i:i + 400], prefer="resolution=merge-duplicates,return=minimal")
+    api("DELETE", "lg_parcels?county=eq." + urllib.parse.quote(county) + "&loaded_at=lt." + start)
     mb = len(json.dumps(rows, separators=(",", ":"))) / 1e6
     print(f"{county}: saved {len(rows)} parcels ({mb:.1f} MB of data)", flush=True)
 
