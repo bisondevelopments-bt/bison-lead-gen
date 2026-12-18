@@ -315,7 +315,7 @@ body.noscroll{overflow:hidden}
 .sp-bar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}.sp-bar b{margin:0 auto}
 .sp-img{overflow:auto;padding:16px;background:var(--panel2);display:grid;justify-items:center}.sp-img img{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 @media(max-width:600px){.splitter{padding:0}.sp-box{border-radius:0;height:100%}.sp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-foot{flex-direction:column;align-items:stretch}}
-main.homemode .top,main.homemode #body{display:none}main:not(.homemode) .homeview{display:none}
+main.homemode .top,main.homemode #body{display:none}main.sfmode .top{display:none}main:not(.homemode) .homeview{display:none}
 .homeview{padding:20px 24px 60px}
 .homebtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;flex:none}
 .nav .count.new{background:var(--yellow);color:#1D2733;border-radius:10px;padding:0 7px;font-weight:700}
@@ -467,7 +467,7 @@ td.need{white-space:nowrap;width:1%}
 <div class="app">
   <aside id="side">
     <div class="brand"><div class="mark">B</div><h1>Lot Pipeline</h1></div>
-    <div class="nav" id="homeNav"><button id="homeBtn" class="homebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>Dashboard</button></div>
+    <div class="nav" id="homeNav"><button id="homeBtn" class="homebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>Dashboard</button><button id="sfBtn" class="homebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 13h7v7h-7zM11 7.5h4.5V13M7.5 11v4.5H13"/></svg>Sewer Finder</button></div>
     <div class="nav" id="views"></div>
     <div class="sub">Deals</div>
     <div class="nav" id="deals"></div>
@@ -670,8 +670,8 @@ function list(){
 }
 function renderNav(){
   const pool=product==='dev'?[]:POOL[product]();
-  $('#homeBtn').classList.toggle('on',HOME);{const nm=Object.values(INBOX).filter(x=>x&&x.status==='open').length;$('#homeBtn').innerHTML=HOMEICON+'Dashboard'+(nm?`<span class="count new">${nm} new</span>`:'')}
-  $('#views').innerHTML=VIEWS[product].map(([k,n,f])=>`<button data-v="${k}" class="${view===k&&!DEALKEY&&!HOME?'on':''}">${n}<span class="count">${pool.filter(f).length}</span></button>`).join('');
+  $('#homeBtn').classList.toggle('on',HOME);$('#sfBtn').classList.toggle('on',SFMODE);{const nm=Object.values(INBOX).filter(x=>x&&x.status==='open').length;$('#homeBtn').innerHTML=HOMEICON+'Dashboard'+(nm?`<span class="count new">${nm} new</span>`:'')}
+  $('#views').innerHTML=VIEWS[product].map(([k,n,f])=>`<button data-v="${k}" class="${view===k&&!DEALKEY&&!HOME&&!SFMODE?'on':''}">${n}<span class="count">${pool.filter(f).length}</span></button>`).join('');
   const cs=[...new Set(pool.map(l=>l.c).filter(Boolean))].sort();
   if(!cs.includes(county))county='';
   $('#county').innerHTML=`<option value="">All counties</option>`+cs.map(c=>`<option${county===c?' selected':''}>${esc(c)}</option>`).join('');
@@ -725,6 +725,7 @@ function renderSBInputs(){
 }
 function renderBody(){
   const b=$('#body');
+  if(SFMODE){renderSewer();return}
   if(product==='dev'){renderDev();return}
   if(MAPMODE){renderMap();return}
   const r=list();
@@ -764,10 +765,9 @@ function devTable(){
    ${T.map(({l,c},i)=>`<tr data-tract="${i}" tabindex="0" style="cursor:pointer"><td><b>${esc(String(l.a).split(',')[0])}</b> <span class="dim">${esc(String(l.a).split(',').slice(1).join(',').trim())}</span>${l.u&&/^https:\/\//.test(l.u)?` <a href="${esc(l.u)}" target="_blank" rel="noopener" class="dim">listing ↗</a>`:''}${l.note?`<div class="dim" style="font-size:12px">${esc(l.note)}</div>`:''}</td><td>${esc(l.c||'—')}</td><td class="num">${l.ac??'—'}</td><td class="num">${l.p!=null?money(l.p):'—'}</td><td class="num">${c.lots}</td><td class="num">${money(c.land)}</td><td class="num">${money(c.allin)}</td><td><span class="pill ${c.v[0]}">${c.v[1]}</span></td></tr>`).join('')}
    </tbody></table><p class="note" style="padding:8px 12px">Uses the usable %, lots per acre and development cost in the quick check above. Click a tract to load it into the quick check.</p>`}
 function renderDev(){
-  if(DEVVIEW==='sewer'){renderSewer();return}
   if(SF.map){SF.map.remove();SF.map=null}
   const f=[['acres','Acres'],['price','Asking price'],['usable','Usable %'],['lpa','Lots per acre (blank = 2.5 sewer / 1 septic)'],['dev','Development cost per lot']];
-  $('#body').innerHTML=`${devSwitch()}<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
+  $('#body').innerHTML=`<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
    ${f.map(([k,n])=>`<label>${n}<input type="number" inputmode="decimal" data-d="${k}" value="${DEV[k]}"></label>`).join('')}
    <label>Utilities<select data-d="util"><option value="septic"${DEV.util==='septic'?' selected':''}>Septic</option><option value="sewer"${DEV.util==='sewer'?' selected':''}>Sewer</option></select></label></div>
    <p class="note" style="margin:10px 0 0">Development cost starts at $22,500, the middle of your $20k–$25k rural target. City deals ran $40k–$85k.</p></div>
@@ -778,7 +778,11 @@ function renderDev(){
 // ---------- Sewer Finder (Developments tab): county → towns with sewer → sewer lines over tax parcels ----------
 // Sewer lines are traced from each town's sewer map (photo) and placed on the map; swap in the town's GIS files when we get them.
 // Parcels come from the TN Comptroller's county download, loaded on parcels.html (business use allowed). Phone numbers and emails aren't in tax records.
-let DEVVIEW=(()=>{try{return localStorage.getItem('lp-devview')||'tracts'}catch(_){return 'tracts'}})();
+let SFMODE=false;
+function openSF(push=true){if(DEALKEY)closeDealPage();leaveHome();closeLot();SFMODE=true;document.querySelector('main').classList.add('sfmode');
+  if(push&&location.hash!=='#sewer')try{history.replaceState(null,'','#sewer')}catch(e){}renderNav();renderBody();scrollTo(0,0)}
+function leaveSF(){if(!SFMODE)return;SFMODE=false;document.querySelector('main').classList.remove('sfmode');if(SF.map){SF.map.remove();SF.map=null}if($('#sfmap'))$('#body').innerHTML='';
+  if(location.hash==='#sewer')try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 const SFCFG=load('lp-sf2',{ft:500,minac:5,only:false,pub:true});
 const SFTOWNS={DeKalb:[{n:'Alexandria',file:'alexandria',s:'Sewer lines traced from the town\'s 2019 sewer map'},{n:'Smithville',s:'Get the sewer map'},{n:'Dowelltown',s:'Find out if it has sewer'},{n:'Liberty',s:'Find out if it has sewer'}]};
 const SFNEXT=['Smith','Wilson','Cannon','Putnam'];
@@ -827,11 +831,11 @@ const prosKey=x=>(x.county+'-'+x.id).toLowerCase().replace(/[^a-z0-9]+/g,'-').sl
 function renderSewer(){
   const b=$('#body'),me=(window.LG_HUB&&LG_HUB.me)||{};
   if(!$('#sfmap')){if(SF.map){SF.map.remove();SF.map=null;SF.pl=null;SF.lines=null;SF.zone=null}
-    b.innerHTML=`${devSwitch()}
+    b.innerHTML=`<div class="hhead" style="margin-bottom:14px"><div><h2>Sewer Finder</h2><div class="note">Development land near town sewer, with owners from the county tax records</div></div></div>
     <div class="sfwrap"><div class="sfside card">
       <div class="dsec">County</div>
-      <button type="button" class="sfcty on" aria-pressed="true">DeKalb <span class="pill">pilot</span></button>
-      <div class="note" style="margin:4px 0 0">Next: ${SFNEXT.join(', ')}</div>
+      <button type="button" class="sfcty on" aria-pressed="true">DeKalb <span class="pill">sewer lines traced</span></button>
+      <div class="note" style="margin:4px 0 0" id="sfCtyNote"></div>
       <div class="dsec" style="margin-top:14px">Towns with sewer</div>
       ${SFTOWNS.DeKalb.map(t=>`<button type="button" class="sftown${t.file?'':' todo'}" data-sftown="${esc(t.n)}"${t.file?'':' disabled'}><b>${esc(t.n)}</b><small>${t.file?'✓ ':'To do: '}${esc(t.s)}</small></button>`).join('')}
       <div class="dsec" style="margin-top:14px">Show parcels</div>
@@ -857,9 +861,7 @@ function renderSewer(){
   }
   sfInit();
 }
-function devSwitch(){return `<div class="devsw"><div class="lmseg" role="group" aria-label="Developments view" style="margin-left:0"><button type="button" data-devview="tracts" class="${DEVVIEW==='tracts'?'on':''}">Tracts</button><button type="button" data-devview="sewer" class="${DEVVIEW==='sewer'?'on':''}">Sewer Finder</button></div></div>`}
-document.addEventListener('click',e=>{const v=e.target.closest('[data-devview]');if(v){DEVVIEW=v.dataset.devview;try{localStorage.setItem('lp-devview',DEVVIEW)}catch(_){}renderDev();return}
-  const t=e.target.closest('[data-sftown]');if(t&&SF.map){const L=sfLines(t.dataset.sftown);if(L.length)SF.map.fitBounds(window.L.latLngBounds(L.flat()).pad(.15));return}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-sftown]');if(t&&SF.map){const L=sfLines(t.dataset.sftown);if(L.length)SF.map.fitBounds(window.L.latLngBounds(L.flat()).pad(.15));return}
   const pr=e.target.closest('[data-sfpros]');if(pr){const p=SF.pros[pr.dataset.sfpros];if(p&&SF.map&&p.ll){SF.map.setView(p.ll,17);const x=SF.P.get(p.pkey);if(x)sfSelect(x)}return}
   const r=e.target.closest('[data-sfrow]');if(r){const x=SF.P.get(r.dataset.sfrow);if(x){SF.map.fitBounds([[x.miny,x.minx],[x.maxy,x.maxx]],{maxZoom:18});sfSelect(x)}}});
 async function sfInit(){
@@ -868,7 +870,7 @@ async function sfInit(){
   if(DB&&!SF.sub){SF.sub=1;
     DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.data().place&&!SF.align)SF.place[d.id.replace(/^./,c=>c.toUpperCase())]=d.data().place});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
     DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
-  if(!$('#sfmap')||DEVVIEW!=='sewer')return;
+  if(!$('#sfmap')||!SFMODE)return;
   if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
     Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(SF.map);
     SF.map.createPane('sfzone');SF.map.getPane('sfzone').style.opacity='.22';SF.map.getPane('sfzone').style.zIndex=350;SF.zr=Lf.canvas({pane:'sfzone'});
@@ -880,7 +882,7 @@ async function sfInit(){
   if(window.LG_HUB&&!SF.counts){try{SF.counts=await LG_HUB.parcelCounts()}catch(e){SF.counts=[];SF.err=e.message}}
   sfParcelNote();sfLoadParcels();sfProsList();
 }
-function sfParcelNote(){const el=$('#sfParcelNote');if(!el)return;const me=(window.LG_HUB&&LG_HUB.me)||{};
+function sfParcelNote(){const cn=$('#sfCtyNote');if(cn){const L=(SF.counts||[]).map(x=>x.county);cn.textContent=L.length?'Tax lines loaded: '+L.join(', ')+'. Pan anywhere in them.':''}const el=$('#sfParcelNote');if(!el)return;const me=(window.LG_HUB&&LG_HUB.me)||{};
   const c=(SF.counts||[]).find(x=>x.county==='DeKalb');
   el.innerHTML=!window.LG_HUB?'Parcels load in the hub version of the app.':c?`${Number(c.n).toLocaleString()} DeKalb parcels loaded ${shortD(String(c.loaded_at).slice(0,10))}. Zoom in to see them.${me.admin?' <a href="parcels.html">Reload</a>':''}`:
     `DeKalb parcels aren't loaded yet. ${me.admin?'<a href="parcels.html"><b>Load them</b></a> from the state\'s parcel download.':'Ask a hub admin to load them.'}`}
@@ -1515,6 +1517,7 @@ async function saveDeal(key,patch){
   try{await DB.doc('deals/'+key).set(cur);return true}catch(e){toast("That didn't save. Try again.");return false}
 }
 function openDealPage(key,push=true){
+  leaveSF();
   const d=allDeals().find(x=>x.key===key);if(!d){closeDealPage();return}
   DEALKEY=key;HOME=false;document.querySelector('main').classList.remove('homemode');closeLot();renderNav();
   if(push&&location.hash!=='#deal-'+key)try{history.replaceState(null,'','#deal-'+key)}catch(e){}
@@ -1603,7 +1606,7 @@ function openDealPage(key,push=true){
 let HOME=false,INBOX={},HOMEDOC={};
 const HOMEICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>';
 const WATCH_TIMES='weekdays at 8:52 and 11:52 a.m., and 2:52 and 5:52 p.m.';
-function openHome(push=true){HOME=true;if(DEALKEY){DEALKEY=null;document.querySelector('main').classList.remove('dealmode');$('#dealview').innerHTML=''}
+function openHome(push=true){leaveSF();HOME=true;if(DEALKEY){DEALKEY=null;document.querySelector('main').classList.remove('dealmode');$('#dealview').innerHTML=''}
   closeLot();document.querySelector('main').classList.add('homemode');if(location.hash!=='#home')try{history.replaceState(null,'','#home')}catch(e){}renderHome();renderNav();scrollTo(0,0)}
 function leaveHome(){if(!HOME)return;HOME=false;document.querySelector('main').classList.remove('homemode');if(location.hash==='#home')try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 const offerOut=d=>d.st==='counter'||(d.st==='offer'&&(!d.offer||d.offer.status==='sent'));
@@ -1836,7 +1839,7 @@ addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.rem
 addEventListener('drop',e=>{document.body.classList.remove('dragging');if(!DEALKEY)return;e.preventDefault();
   if(e.target.closest&&(e.target.closest('#dropZone')||e.target.closest('tr[data-row]')))return; // handled there
   const li=e.target.closest&&e.target.closest('#docList li[data-row]');handleDrop(DEALKEY,e,li?li.dataset.row:undefined)});
-addEventListener('hashchange',()=>{const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else if(location.hash==='#home')openHome(false);else if(DEALKEY)closeDealPage()});
+addEventListener('hashchange',()=>{const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else if(location.hash==='#home')openHome(false);else if(location.hash==='#sewer')openSF(false);else if(DEALKEY)closeDealPage()});
 function openDeal(d){
   sel=null;renderBody();
   $('#det').innerHTML=`<div><h3>${esc(d.a)}</h3><div class="meta">${esc(d.label)}</div></div>
@@ -1846,13 +1849,14 @@ function openDeal(d){
   $('#drawer').classList.add('open');$('#dscrim').classList.add('on');$('#drawer').setAttribute('aria-hidden','false');$('#close').focus();
 }
 function closeLot(){sel=null;$('#dscrim').classList.remove('on');$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');renderBody();if(HOME)renderHome()}
-function setProduct(p){product=p;CS=null;AREA=null;if(LMAP){LMAP.remove();LMAP=null;LLAYER=null}renderMap.fitted=false;view='all';county='';closeLot();applyMarks();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderTop();renderNav();renderBody()}
+function setProduct(p){leaveSF();product=p;CS=null;AREA=null;if(LMAP){LMAP.remove();LMAP=null;LLAYER=null}renderMap.fitted=false;view='all';county='';closeLot();applyMarks();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));renderTop();renderNav();renderBody()}
 const side=$('#side'),scrim=$('#scrim'),closeSide=()=>{side.classList.remove('open');scrim.classList.remove('on')};
 $('#menu').onclick=()=>{side.classList.add('open');scrim.classList.add('on')};scrim.onclick=closeSide;
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(b)setProduct(b.dataset.p)});
 side.addEventListener('click',e=>{const b=e.target.closest('button[data-v],button[data-c]');if(!b)return;
-  if(DEALKEY)closeDealPage();leaveHome();if(b.dataset.v){view=b.dataset.v;renderNav();renderBody()}closeSide()});
+  if(DEALKEY)closeDealPage();leaveHome();leaveSF();if(b.dataset.v){view=b.dataset.v;renderNav();renderBody()}closeSide()});
 $('#homeBtn').onclick=()=>{openHome();closeSide()};
+$('#sfBtn').onclick=()=>{openSF();closeSide()};
 $('#deals').addEventListener('click',e=>{const b=e.target.closest('button[data-deal]');if(b){if(b.dataset.deal!==DEALKEY)DTAB='overview';openDealPage(b.dataset.deal);closeSide()}});
 $('#county').addEventListener('input',()=>{county=$('#county').value;renderNav();renderBody()});
 $('#body').addEventListener('click',e=>{const r=e.target.closest('tr[data-i]');if(!r)return;const b=e.target.closest('button[data-mk]');
@@ -1877,7 +1881,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')return closeLot();
   if(e.key==='ArrowDown'||e.key==='j'){e.preventDefault();step(1)}else if(e.key==='ArrowUp'||e.key==='k'){e.preventDefault();step(-1)}});
 ['#q','#sort'].forEach(s=>$(s).addEventListener('input',()=>{if(s==='#sort')CS=null;renderBody()}));
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;e.stopPropagation();const k=b.dataset.cs;CS=CS&&CS.k===k?{k,dir:-CS.dir}:{k,dir:1};renderBody()},true);
-Promise.all([fetch('data/lots.json').then(r=>r.json()),fetch('data/comps.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/comps_sb.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/rents.json').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,c,sb,rt])=>{COMPS=c||{};SBCOMPS=sb||{};RENTS=rt||{};ALL=d.lots;applyMarks();DEALS=d.deals||[];META=d.meta;$('#sheetLink').href=META.sheet;renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody();const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else openHome(false)})
+Promise.all([fetch('data/lots.json').then(r=>r.json()),fetch('data/comps.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/comps_sb.json').then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('data/rents.json').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,c,sb,rt])=>{COMPS=c||{};SBCOMPS=sb||{};RENTS=rt||{};ALL=d.lots;applyMarks();DEALS=d.deals||[];META=d.meta;$('#sheetLink').href=META.sheet;renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody();const m=location.hash.match(/^#deal-([a-z0-9-]+)$/);if(m)openDealPage(m[1],false);else if(location.hash==='#sewer')openSF(false);else openHome(false)})
  .catch(()=>{$('#meta').textContent='The lot data could not be loaded. Reload the page to try again.'});
 }
 </script>
