@@ -56,6 +56,10 @@ def clean(v):
         v = v.decode("latin1", "replace")
     if isinstance(v, str):
         v = v.strip()
+    elif hasattr(v, "isoformat"):      # dbf date fields
+        v = v.strftime("%Y%m%d")
+    elif v is not None and not isinstance(v, (int, float, bool)):
+        v = str(v)
     return v
 
 
