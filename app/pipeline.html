@@ -779,7 +779,7 @@ function renderDev(){
 // Sewer lines are traced from each town's sewer map (photo) and placed on the map; swap in the town's GIS files when we get them.
 // Parcels come from the TN Comptroller's county download, loaded on parcels.html (business use allowed). Phone numbers and emails aren't in tax records.
 let DEVVIEW=(()=>{try{return localStorage.getItem('lp-devview')||'tracts'}catch(_){return 'tracts'}})();
-const SFCFG=load('lp-sf2',{ft:500,minac:5,only:false});
+const SFCFG=load('lp-sf2',{ft:500,minac:5,only:false,pub:true});
 const SFTOWNS={DeKalb:[{n:'Alexandria',file:'alexandria',s:'Sewer lines traced from the town\'s 2019 sewer map'},{n:'Smithville',s:'Get the sewer map'},{n:'Dowelltown',s:'Find out if it has sewer'},{n:'Liberty',s:'Find out if it has sewer'}]};
 const SFNEXT=['Smith','Wilson','Cannon','Putnam'];
 const SF={map:null,town:null,data:{},place:{},lines:null,zone:null,pl:null,P:new Map(),sel:null,align:null,counts:null,pros:{},loading:false,err:''};
@@ -811,14 +811,17 @@ function parcelInfo(x){const p=x.props||{};
   const owner=[PF(p,['OWNER','OWNER1','OWNERNAME','OWNER_NAME','OWN1','OWNNAME','OWNER_1']),PF(p,['OWNER2','OWNER_2','OWN2','CAREOF','CARE_OF'])].filter(Boolean).join(' · ');
   const mail=[PF(p,['MAILADDR','MAIL_ADDR','MAILADDRESS','MAILING_ADDRESS','OWNERADDR','OWNER_ADDR','ADDRESS','ADDR1','MAIL_ADD1']),
     [PF(p,['MAILCITY','MAIL_CITY','CITY','OWNERCITY']),PF(p,['MAILSTATE','MAIL_STATE','STATE','ST']),PF(p,['MAILZIP','MAIL_ZIP','ZIP','ZIPCODE','ZIP_CODE'])].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  const site=PF(p,['PROPADDR','PROP_ADDR','PROPERTY_ADDRESS','PROPADDRESS','SITUS','SITUSADDR','SITE_ADDR','LOCATION','LOC_ADDR','PROP_STREET'])||
+  let site=PF(p,['PROPADDR','PROP_ADDR','PROPERTY_ADDRESS','PROPADDRESS','SITUS','SITUSADDR','SITE_ADDR','LOCATION','LOC_ADDR','PROP_STREET'])||
     [PF(p,['STREETNUM','ST_NUM','HOUSENO','PROP_NUM']),PF(p,['STREETNAME','ST_NAME','STREET','PROP_STR'])].filter(Boolean).join(' ');
+  if(!site&&p.ADDRESS&&p.MAILADDR){const m=String(p.ADDRESS).trim().match(/^(.*?)\s+(\d+[A-Z]?)$/);site=m?m[2]+' '+m[1]:String(p.ADDRESS).trim()}
   const pid=PF(p,['PARCELID','PARCEL_ID','GISLINK','PIN','PARCEL','PARCELNO','CONTROL_MAP_PARCEL'])||x.id;
-  const val=PF(p,['TOTALAPPR','TOTAL_APPR','APPRAISED','APPR_VALUE','TOTAL_VALUE','TOTVAL']);
-  return {owner,mail,site,pid,val}}
+  const val=PF(p,['APPRAISAL','TOTALAPPR','TOTAL_APPR','APPRAISED','APPR_VALUE','TOTAL_VALUE','TOTVAL']);
+  const sd=PF(p,['SALEDATE']),sale=sd&&+PF(p,['PRICE'])?`${money(+PF(p,['PRICE']))} on ${sd.slice(4,6)}/${sd.slice(6,8)}/${sd.slice(0,4)}`:'';
+  return {owner,mail,site,pid,val,sewer:PF(p,['SEWER']),water:PF(p,['WATER']),cls:PF(p,['CLASS']).replace(/^\d+\s*/,''),sale}}
 function sfCenter(x){const g=x.geom,r=(g.type==='Polygon'?g.coordinates:g.coordinates[0])[0];let a=0,b=0;r.forEach(p=>{a+=p[1];b+=p[0]});return [a/r.length,b/r.length]}
 function sfMatches(){if(!SF.map)return[];const bb=SF.map.getBounds();
-  return [...SF.P.values()].filter(x=>x.d!=null&&x.d<=SFCFG.ft&&(x.acres||0)>=SFCFG.minac&&bb.intersects([[x.miny??sfCenter(x)[0],x.minx??sfCenter(x)[1]],[x.maxy??sfCenter(x)[0],x.maxx??sfCenter(x)[1]]])).sort((a,b)=>(b.acres||0)-(a.acres||0))}
+  return [...SF.P.values()].filter(x=>((x.d!=null&&x.d<=SFCFG.ft)||(SFCFG.pub&&sfPub(x)))&&(x.acres||0)>=SFCFG.minac&&bb.intersects([[x.miny??sfCenter(x)[0],x.minx??sfCenter(x)[1]],[x.maxy??sfCenter(x)[0],x.maxx??sfCenter(x)[1]]])).sort((a,b)=>(b.acres||0)-(a.acres||0))}
+const sfPub=x=>/^PUBLIC/i.test(String((x.props||{}).SEWER||''));
 const prosKey=x=>(x.county+'-'+x.id).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,150);
 
 function renderSewer(){
@@ -834,6 +837,7 @@ function renderSewer(){
       <div class="dsec" style="margin-top:14px">Show parcels</div>
       <label class="sfin">Within <input type="number" id="sfFt" min="0" step="50" value="${SFCFG.ft}" inputmode="numeric"> ft of a sewer line</label>
       <label class="sfin">At least <input type="number" id="sfAc" min="0" step="0.5" value="${SFCFG.minac}" inputmode="decimal"> acres</label>
+      <label class="sfchk"><input type="checkbox" id="sfPub"${SFCFG.pub?' checked':''}> Also count parcels the tax record lists on public sewer</label>
       <label class="sfchk"><input type="checkbox" id="sfOnly"${SFCFG.only?' checked':''}> Hide the tax lines of parcels that don't match</label>
       <div id="sfParcelNote" class="note" style="margin-top:10px"></div>
       <div class="dsec" style="margin-top:14px">Prospects <span id="sfProsN" class="pill"></span></div><div id="sfPros"></div>
@@ -847,6 +851,7 @@ function renderSewer(){
       <div id="sfList"></div></div></div>`;
     $('#sfFt').oninput=e=>{SFCFG.ft=Math.max(0,+e.target.value||0);save('lp-sf2',SFCFG);sfZone();sfScore();sfDraw()};
     $('#sfAc').oninput=e=>{SFCFG.minac=Math.max(0,+e.target.value||0);save('lp-sf2',SFCFG);sfDraw()};
+    $('#sfPub').onchange=e=>{SFCFG.pub=e.target.checked;save('lp-sf2',SFCFG);sfDraw()};
     $('#sfOnly').onchange=e=>{SFCFG.only=e.target.checked;save('lp-sf2',SFCFG);sfDraw()};
     $('#sfAlign').onclick=()=>sfAlignStart();
   }
@@ -909,17 +914,18 @@ function sfDraw(){if(!SF.map||!SF.pl)return;const Lf=window.L;SF.pl.clearLayers(
   if(z>=14)for(const x of SF.P.values()){const m=ms.has(x.k),pk=SF.pros[prosKey(x)];if(SFCFG.only&&!m&&!pk&&SF.sel!==x)continue;
     const ly=Lf.geoJSON(x.geom,{style:{color:SF.sel===x?'#1D2733':pk?'#2E7D4F':m?'#B8860B':'#1E8C3A',weight:SF.sel===x?3:m||pk?1.6:.9,opacity:m||pk||SF.sel===x?1:.85,fillColor:pk?'#2E7D4F':m?'#F5B700':'#1E8C3A',fillOpacity:SF.sel===x?.45:m||pk?.32:.03}});
     ly.on('click',()=>sfSelect(x));ly.addTo(SF.pl)}
-  const n=ms.size;if(!SF.loading)$('#sfcount').textContent=z<14?'Zoom in to see the tax lines.':SF.P.size?`${n} parcel${n===1?'':'s'} in view of ${SFCFG.minac}+ acres within ${SFCFG.ft} ft of sewer`:'No tax lines yet: DeKalb\'s parcel file isn\'t loaded.';
+  const n=ms.size;if(!SF.loading)$('#sfcount').textContent=z<14?'Zoom in to see the tax lines.':SF.P.size?`${n} parcel${n===1?'':'s'} in view of ${SFCFG.minac}+ acres near sewer`:'No tax lines yet: DeKalb\'s parcel file isn\'t loaded.';
   sfList()}
 function sfList(){const el=$('#sfList');if(!el)return;const M=sfMatches().slice(0,200);
-  el.innerHTML=M.length?`<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Owner</th><th>Property</th><th class="num">Acres</th><th class="num">To sewer</th><th>Mailing address</th><th></th></tr></thead><tbody>${M.map(x=>{const i=parcelInfo(x),pk=SF.pros[prosKey(x)];
-    return `<tr data-sfrow="${esc(x.k)}" tabindex="0" style="cursor:pointer"${SF.sel===x?' class="on"':''}><td><b>${esc(i.owner||'—')}</b></td><td>${esc(i.site||i.pid)}</td><td class="num">${x.acres?(+x.acres).toFixed(1):'—'}</td><td class="num">${x.d===0?'on it':Math.round(x.d)+' ft'}</td><td>${esc(i.mail||'—')}</td><td>${pk?'<span class="pill pass">Prospect</span>':''}</td></tr>`}).join('')}</tbody></table></div>`:''}
+  el.innerHTML=M.length?`<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Owner</th><th>Property</th><th class="num">Acres</th><th class="num">Sewer</th><th>Mailing address</th><th></th></tr></thead><tbody>${M.map(x=>{const i=parcelInfo(x),pk=SF.pros[prosKey(x)];
+    return `<tr data-sfrow="${esc(x.k)}" tabindex="0" style="cursor:pointer"${SF.sel===x?' class="on"':''}><td><b>${esc(i.owner||'—')}</b></td><td>${esc(i.site||i.pid)}</td><td class="num">${x.acres?(+x.acres).toFixed(1):'—'}</td><td class="num">${x.d===0?'on it':x.d!=null&&x.d<=SFCFG.ft?Math.round(x.d)+' ft':'public (tax record)'}</td><td>${esc(i.mail||'—')}</td><td>${pk?'<span class="pill pass">Prospect</span>':''}</td></tr>`}).join('')}</tbody></table></div>`:''}
 function sfSelect(x){SF.sel=x;sfDraw();const i=parcelInfo(x),c=sfCenter(x),k=prosKey(x),pk=SF.pros[k];
   const rows=Object.entries(x.props||{}).filter(([k,v])=>v!==''&&v!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
   window.L.popup({maxWidth:340,minWidth:260,autoPanPadding:[20,20]}).setLatLng(c).setContent(`<div class="sfpop">
     <b style="font-size:15px">${esc(i.owner||'Owner not in the file')}</b>
     <div>${esc(i.site||'No street address in the tax file')}</div>
     <div class="dim">Parcel ${esc(i.pid)} · ${x.acres?(+x.acres).toFixed(2)+' ac':'acres unknown'} · ${x.d==null?'not near a traced sewer line':x.d===0?'a sewer line crosses it':Math.round(x.d)+' ft to the nearest sewer line'}${i.val?' · appraised '+money(+String(i.val).replace(/[^0-9.]/g,'')):''}</div>
+    <div class="dim">${[i.cls,i.sewer?'Sewer: '+i.sewer.toLowerCase():'',i.water?'Water: '+i.water.toLowerCase():'',i.sale?'Last sale '+i.sale:''].filter(Boolean).map(esc).join(' · ')}</div>
     <div style="margin-top:6px"><b>Mailing address</b><br>${esc(i.mail||'Not in the file')}</div>
     <div class="dim" style="margin-top:6px">Phone and email aren't in public tax records. They need a skip-trace service, and calls and texts must follow do-not-call rules.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center"><button type="button" class="btn" style="min-height:34px;font-size:14px" id="sfPro">${pk?'✓ Prospect':'Save as a prospect'}</button>

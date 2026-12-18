@@ -1,0 +1,47 @@
+name: Load county parcels
+
+# By hand only: submit the TN Comptroller's parcel request form for these counties first
+# (each download needs its own request), then run this from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      counties:
+        description: "Counties, separated by commas (e.g. DeKalb, Smith)"
+        required: true
+        default: "DeKalb"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parcels
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyshp==2.3.1 pyproj shapely
+      - name: Get the server key (stays on this runner)
+        run: |
+          ref=$(echo "$SUPABASE_URL" | sed -E 's#https://([a-z0-9]+)\.supabase\.co.*#\1#')
+          key=$(curl -sS "https://api.supabase.com/v1/projects/$ref/api-keys?reveal=true" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                | jq -r '[.[] | select(.name=="service_role" or .type=="secret")][0].api_key')
+          test -n "$key" && test "$key" != "null"
+          echo "::add-mask::$key"
+          echo "SUPABASE_SERVICE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Load the parcels
+        env:
+          COUNTIES: ${{ inputs.counties }}
+        run: |
+          IFS=',' read -ra C <<< "$COUNTIES"
+          args=(); for c in "${C[@]}"; do c=$(echo "$c" | xargs); [ -n "$c" ] && args+=("$c"); done
+          python scripts/load_parcels.py "${args[@]}"
