@@ -12,7 +12,9 @@ Env: SUPABASE_URL, SUPABASE_SERVICE_KEY. Args: county names (e.g. DeKalb Smith).
 """
 import io, json, logging, os, sys, time, warnings, zipfile, urllib.request, urllib.error
 logging.disable(logging.WARNING); warnings.filterwarnings("ignore")
+import re
 import shapefile                      # pyshp
+from shapely import STRtree
 from pyproj import CRS, Transformer
 from shapely.geometry import shape, mapping
 from shapely.ops import transform as shp_transform
@@ -23,6 +25,27 @@ FILES = {"dekalb": "Dekalb", "mcminn": "McMinn", "mcnairy": "McNairy", "van bure
 KEEP = ["PARCELID", "ADDRESS", "CLASS", "OWNER", "OWNER2", "MAILADDR", "MAILCITY", "STATE", "ZIP", "DEEDAC", "CALCAC",
         "WATER", "SEWER", "ELEC", "GAS", "ROADTYPE", "TOPO", "LANDMKTVAL", "IMPVAL", "APPRAISAL", "SALEDATE", "PRICE",
         "DEED_BOOK", "DEED_PAGE", "SUBDIV", "LOT", "ZONING", "LANDUSE", "IMP", "YRBLT", "SFLA", "BLDGS", "NUM_MH"]
+NEAR_MAX_FT = 2000  # sewer distances past this are left blank
+# Owners the Sewer Finder leaves out: government, churches, utilities, cemeteries. Checked on owner names and the tax class.
+SKIP = [
+    ("Government", r"\b(COUNTY|CITY OF|TOWN OF|STATE OF (TENNESSEE|TN)|UNITED STATES|U ?S ?A|USA|TVA|TENNESSEE VALLEY AUTH|BOARD OF EDUCATION|SCHOOL|HOUSING AUTHORITY|GOVERNMENT|DEPARTMENT OF|DEPT OF|CORPS OF ENGINEERS|METRO(POLITAN)? GOV|INDUSTRIAL DEVELOPMENT BOARD|PUBLIC BUILDING AUTH)\b"),
+    ("Church", r"\b(CHURCH OF|CHURCH$|BAPTIST|METHODIST|PRESBYTERIAN|PENTECOSTAL|LUTHERAN|CATHOLIC|DIOCESE|EPISCOPAL|MINISTRIES|MINISTRY|CONGREGATION|TABERNACLE|ASSEMBLY OF GOD|KINGDOM HALL|JEHOVAH|CHRISTIAN FELLOWSHIP|SYNAGOGUE|MOSQUE|ISLAMIC)\b"),
+    ("Utility", r"\b(UTILITY|UTILITIES|ELECTRIC|MEMBERSHIP CORP|TELEPHONE|NATURAL GAS|GAS (CO|COMPANY|SYSTEM)|WATER (AUTHORITY|DEPT|DEPARTMENT|DISTRICT|COMPANY|CO|SYSTEM)|WASTEWATER|RAILROAD|RAILWAY|PIPELINE|CSX)\b"),
+    ("Cemetery", r"\b(CEMETERY|CEMETARY|MEMORIAL GARDENS?|FUNERAL)\b"),
+]
+SKIP_RE = [(why, re.compile(rx)) for why, rx in SKIP]
+
+
+def skip_reason(p):
+    if "EXEMPT" in str(p.get("CLASS", "")).upper():
+        return "Tax exempt"
+    who = " ".join(str(p.get(k, "")) for k in ("OWNER", "OWNER2")).upper()
+    for why, rx in SKIP_RE:
+        if rx.search(who):
+            return why
+    return None
+
+
 SIMPLIFY_FT = 3.0   # drops points closer than ~3 ft to the line: invisible on the map, much smaller to store
 
 
@@ -82,6 +105,7 @@ def rows_for(county, data):
     pr = shapefile.Reader(shp=io.BytesIO(z.read(shp_n)), shx=io.BytesIO(z.read(shx_n)), dbf=io.BytesIO(z.read(dbf_n)), encoding="latin1")
     pnames = [f[0] for f in pr.fields[1:]]
     out, seen, skipped = [], set(), 0
+    props_ft = []
     for sr in pr.iterShapeRecords():
         d = dict(zip(pnames, sr.record))
         try:
@@ -91,6 +115,7 @@ def rows_for(county, data):
         if g.is_empty or g.geom_type not in ("Polygon", "MultiPolygon"):
             skipped += 1; continue
         g = g.simplify(SIMPLIFY_FT, preserve_topology=True)
+        gft = g
         g = shp_transform(lambda x, y, z=None: to_ll.transform(x, y), g)
         gj = json.loads(json.dumps(mapping(g)), parse_float=lambda s: round(float(s), 6))
         gis = clean(d.get("GISLINK")) or ""
@@ -101,9 +126,24 @@ def rows_for(county, data):
             pid = f"{pid}#{len(out)}"
         seen.add(pid)
         x0, y0, x1, y1 = g.bounds
-        out.append({"county": county, "id": pid, "props": props, "geom": gj, "minx": round(x0, 6), "miny": round(y0, 6), "maxx": round(x1, 6), "maxy": round(y1, 6),
+        c = g.representative_point()
+        props_ft.append((gft, bool(re.match(r"PUBLIC", str(props.get("SEWER", "")), re.I))))
+        out.append({"county": county, "skip": skip_reason(props), "cx": round(c.x, 6), "cy": round(c.y, 6), "id": pid, "props": props, "geom": gj, "minx": round(x0, 6), "miny": round(y0, 6), "maxx": round(x1, 6), "maxy": round(y1, 6),
                     "acres": round(acres, 3) if acres else None})
-    print(f"{county}: {len(out)} parcels, {len(owners)} owner records, {skipped} skipped", flush=True)
+    # Feet to the nearest parcel the tax record lists on public sewer (0 when it is on public sewer itself).
+    pub = [g for g, on in props_ft if on]
+    tree = STRtree(pub) if pub else None
+    for row, (g, on) in zip(out, props_ft):
+        if on:
+            row["sewer_ft"] = 0
+        elif tree is not None:
+            idx, dist = tree.query_nearest(g, max_distance=NEAR_MAX_FT, return_distance=True)
+            row["sewer_ft"] = round(float(dist[0])) if len(dist) else None
+        else:
+            row["sewer_ft"] = None
+    near = sum(1 for r in out if r["sewer_ft"] is not None and r["sewer_ft"] <= 500)
+    print(f"{county}: {len(out)} parcels, {len(owners)} owner records, {len(pub)} on public sewer, {near} within 500 ft, "
+          f"{sum(1 for r in out if r['skip'])} left out (government, church, utility, cemetery), {skipped} skipped", flush=True)
     return out
 
 

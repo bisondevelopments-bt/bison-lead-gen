@@ -15,6 +15,12 @@ create table if not exists public.lg_parcels (
   loaded_at timestamptz not null default now(),
   primary key (county, id)
 );
+-- Filled by the loader: feet to the nearest parcel on public sewer (tax record), why it's left out, and a point inside it.
+alter table public.lg_parcels add column if not exists sewer_ft double precision;
+alter table public.lg_parcels add column if not exists skip text;
+alter table public.lg_parcels add column if not exists cx double precision;
+alter table public.lg_parcels add column if not exists cy double precision;
+create index if not exists lg_parcels_prospect on public.lg_parcels (county, acres) where skip is null;
 create index if not exists lg_parcels_box on public.lg_parcels (minx, maxx, miny, maxy);
 
 alter table public.lg_parcels enable row level security;
@@ -36,12 +42,25 @@ create policy lg_parcels_update on public.lg_parcels for update to authenticated
 create policy lg_parcels_delete on public.lg_parcels for delete to authenticated using (public.lg_is_admin());
 
 -- Parcels whose box touches the map view (capped so a wide view can't pull a whole county at once).
+drop function if exists public.lg_parcels_in(double precision, double precision, double precision, double precision, int);
 create or replace function public.lg_parcels_in(w double precision, s double precision, e double precision, n double precision, lim int default 3000)
-returns table (county text, id text, props jsonb, geom jsonb, acres double precision)
+returns table (county text, id text, props jsonb, geom jsonb, acres double precision, sewer_ft double precision, skip text)
 language sql stable security invoker set search_path = public as $$
-  select p.county, p.id, p.props, p.geom, p.acres from public.lg_parcels p
+  select p.county, p.id, p.props, p.geom, p.acres, p.sewer_ft, p.skip from public.lg_parcels p
   where p.maxx >= w and p.minx <= e and p.maxy >= s and p.miny <= n
   limit least(greatest(lim, 1), 5000)
+$$;
+
+-- The prospect list: tracts in the size range within the distance of public sewer, owners left out as marked. Biggest first.
+create or replace function public.lg_parcel_prospects(p_county text, p_min double precision, p_max double precision, p_ft double precision, lim int default 500)
+returns table (county text, id text, props jsonb, acres double precision, sewer_ft double precision, cx double precision, cy double precision)
+language sql stable security invoker set search_path = public as $$
+  select p.county, p.id, p.props, p.acres, p.sewer_ft, p.cx, p.cy from public.lg_parcels p
+  where p.skip is null and (p_county is null or p_county = '' or p.county = p_county)
+    and p.acres >= coalesce(p_min, 0) and (p_max is null or p.acres <= p_max)
+    and p.sewer_ft is not null and p.sewer_ft <= coalesce(p_ft, 500)
+  order by p.acres desc
+  limit least(greatest(lim, 1), 2000)
 $$;
 
 -- How many parcels each county has, for the Sewer Finder's county list.
@@ -53,4 +72,5 @@ $$;
 
 grant execute on function public.lg_parcels_in(double precision, double precision, double precision, double precision, int) to authenticated;
 grant execute on function public.lg_parcel_counts() to authenticated;
+grant execute on function public.lg_parcel_prospects(text, double precision, double precision, double precision, int) to authenticated;
 grant execute on function public.lg_is_admin() to authenticated;
