@@ -81,8 +81,16 @@ globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => 
     }
     if (u.pathname.startsWith("/auth/v1/user")) {
       const t = req.headers.get("Authorization");
+      if (t === "Bearer reptoken") return ok({ id: "u3", email: "rep@x.com", app_metadata: { lg: true, lg_role: "sales_rep" }, aud: "authenticated" });
+      if (t === "Bearer oldreptoken") return ok({ id: "u4", email: "old@x.com", app_metadata: { lg: true, lg_role: "sales_rep" }, aud: "authenticated" });
       return t === "Bearer lgtoken" ? ok({ id: "u1", email: "lg@x.com", app_metadata: { lg: true }, aud: "authenticated" })
                                     : ok({ id: "u2", email: "pm@x.com", app_metadata: { jt: true }, aud: "authenticated" });
+    }
+    // team list: only u3 is an active sales rep (u4's row was turned off; u2 is a project manager)
+    if (u.pathname === "/rest/v1/people") {
+      const id = (u.searchParams.get("auth_user_id") || "").replace(/^eq\./, "");
+      const roles = u.searchParams.get("role") || "";
+      return ok(id === "u3" && roles.includes("sales_rep") && u.searchParams.get("active") === "eq.true" ? [{ id: "p3" }] : []);
     }
   }
   throw new Error("unexpected fetch " + req.method + " " + req.url);
@@ -141,9 +149,12 @@ Deno.test("under contract is never undone by a sync", async () => {
   assertEquals(get("1-a-st").status, "under_contract");
 });
 
-Deno.test("only Lead Gen logins and the schedule may call it", async () => {
+Deno.test("only people allowed in the Lot Pipeline and the schedule may call it", async () => {
   assertEquals((await handler(new Request("http://x", { method: "POST", body: "{}" }))).status, 401);
   assertEquals((await handler(new Request("http://x", { method: "POST", headers: { "x-lg-cron": "nope" }, body: "{}" }))).status, 401);
   assertEquals((await handler(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer pmtoken" }, body: "{}" }))).status, 401);
   assertEquals((await call("marks", { Authorization: "Bearer lgtoken" })).ok, true);
+  assertEquals((await call("marks", { Authorization: "Bearer reptoken" })).ok, true);
+  // a sales rep sign-in alone isn't enough: their row on the team list decides
+  assertEquals((await handler(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer oldreptoken" }, body: "{}" }))).status, 401);
 });

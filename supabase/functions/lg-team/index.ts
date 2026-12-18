@@ -1,6 +1,6 @@
 // Lot Pipeline team (hub admins only): list sales reps, invite one, turn a sign-in off or back on.
-// A sales rep gets a Lead Gen-only sign-in: app_metadata {lg: true, lg_role: "sales_rep"} and no row on the hub's
-// team list (people), so the database lets them into the Lot Pipeline and nothing in the Job Tracker or BuildTrack.
+// Sales reps are on the hub's team list (people) with role "sales_rep" (Dec 18), so the same People page covers every app.
+// The database lets them into the Lot Pipeline and nothing in the Job Tracker or BuildTrack (the hub's my_role() hides them).
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const cors = {
@@ -33,32 +33,39 @@ async function allUsers(): Promise<U[]> {
   return out;
 }
 const isRep = (u: U) => u.app_metadata?.lg_role === "sales_rep";
-const view = (u: U) => ({
-  id: u.id, email: u.email, name: (u.user_metadata?.name as string) || (u.app_metadata?.name as string) || u.email,
-  status: u.app_metadata?.lg !== true ? "off" : u.last_sign_in_at ? "active" : "invited",
-  last_sign_in_at: u.last_sign_in_at || null,
+type P = { id: string; auth_user_id: string | null; name: string; email: string | null; active: boolean };
+const view = (p: P, u?: U) => ({
+  id: p.id, email: p.email, name: p.name,
+  status: !p.active ? "off" : u?.last_sign_in_at ? "active" : "invited",
+  last_sign_in_at: u?.last_sign_in_at || null,
 });
+const reps = async () => {
+  const { data, error } = await db.from("people").select("id,auth_user_id,name,email,active").eq("role", "sales_rep").order("name");
+  if (error) throw error;
+  return data as P[];
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const me = await adminCaller(req);
-  if (!me) return json({ code: "not_granted", message: "Only Allen, James and Steve (hub admins) can manage the sales team." }, 403);
+  if (!me) return json({ code: "not_granted", message: "Only Operations (hub admins) can manage the sales team." }, 403);
   try {
     const a = await req.json();
 
-    if (a.action === "list") return json({ reps: (await allUsers()).filter(isRep).map(view) });
+    if (a.action === "list") {
+      const users = new Map((await allUsers()).map((u) => [u.id, u]));
+      return json({ reps: (await reps()).map((p) => view(p, p.auth_user_id ? users.get(p.auth_user_id) : undefined)) });
+    }
 
     if (a.action === "invite") {
       const name = String(a.name || "").trim(), email = String(a.email || "").trim().toLowerCase();
       if (!name) return json({ code: "invalid", message: "Type their name." }, 400);
       if (!isEmail(email)) return json({ code: "invalid", message: "That email doesn't look right." }, 400);
+      const { data: same } = await db.from("people").select("id,role").ilike("email", email).maybeSingle();
+      if (same && same.role !== "sales_rep") return json({ code: "invalid", message: "That email already belongs to someone on the Bison team. Change their access on the Job Tracker's People page instead." }, 400);
       const redirectTo = SITE || undefined;
       let user = (await allUsers()).find((u) => (u.email || "").toLowerCase() === email);
-      if (user) {
-        const { data: p } = await db.from("people").select("id").eq("auth_user_id", user.id).maybeSingle();
-        if (p) return json({ code: "invalid", message: "That email already belongs to someone on the Bison team; they don't need a sales rep sign-in." }, 400);
-        if (!isRep(user) && user.app_metadata?.lg) return json({ code: "invalid", message: "That email is the shared Lead Gen login." }, 400);
-      }
+      if (user && !isRep(user) && user.app_metadata?.lg) return json({ code: "invalid", message: "That email is the shared Lead Gen login." }, 400);
       let emailed = false, link: string | null = null;
       if (!user) {
         const r = await db.auth.admin.inviteUserByEmail(email, { redirectTo, data: { name } });
@@ -72,7 +79,11 @@ Deno.serve(async (req) => {
         const r = await db.auth.resetPasswordForEmail(email, { redirectTo });
         emailed = !r.error;
       }
-      await db.auth.admin.updateUserById(user!.id, { app_metadata: { lg: true, lg_role: "sales_rep", name }, user_metadata: { name }, ban_duration: "none" });
+      // lg_role stays on the sign-in only as a label; access comes from the team list
+      await db.auth.admin.updateUserById(user!.id, { app_metadata: { ...(user!.app_metadata || {}), lg_role: "sales_rep", name }, user_metadata: { name }, ban_duration: "none" });
+      const row = { auth_user_id: user!.id, name, email, role: "sales_rep", active: true };
+      const w = same ? await db.from("people").update(row).eq("id", same.id) : await db.from("people").insert(row);
+      if (w.error) throw w.error;
       if (!link) {
         const g = await db.auth.admin.generateLink({ type: user!.last_sign_in_at ? "recovery" : "invite", email, options: { redirectTo } });
         if (!g.error) link = g.data.properties.action_link;
@@ -81,9 +92,11 @@ Deno.serve(async (req) => {
     }
 
     if (a.action === "active") {
-      const u = (await allUsers()).find((x) => x.id === a.id);
-      if (!u || !isRep(u)) return json({ code: "invalid", message: "That isn't a sales rep sign-in." }, 400);
-      await db.auth.admin.updateUserById(u.id, { app_metadata: { ...u.app_metadata, lg: !!a.active }, ban_duration: a.active ? "none" : "876000h" });
+      const p = (await reps()).find((x) => x.id === a.id);
+      if (!p) return json({ code: "invalid", message: "That isn't a sales rep." }, 400);
+      const w = await db.from("people").update({ active: !!a.active }).eq("id", p.id);
+      if (w.error) throw w.error;
+      if (p.auth_user_id) await db.auth.admin.updateUserById(p.auth_user_id, { ban_duration: a.active ? "none" : "876000h" });
       return json({ ok: true });
     }
 

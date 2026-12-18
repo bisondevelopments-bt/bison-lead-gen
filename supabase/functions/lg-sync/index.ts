@@ -5,7 +5,8 @@
 //                 Dropped - Restricted tabs into lg_leads.
 //                 Runs every morning at 8:15 AM CT (after Ethos's 7:42 run) and from the app's Sync button.
 //
-// Who may call it: a signed-in Lead Gen login (app_metadata.lg = true), or the daily schedule (x-lg-cron header).
+// Who may call it: anyone allowed in the Lot Pipeline (admin or sales rep on the hub's People page, or the shared
+// Lead Gen login until it's turned off), or the daily schedule (x-lg-cron header).
 // The Google key and the database's service key stay here on the server; the app never sees them.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -31,9 +32,9 @@ async function caller(req: Request): Promise<string | null> {
   if (!token) return null;
   const { data, error } = await db.auth.getUser(token); // checks the sign-in with Supabase itself
   if (error || !data.user) return null;
-  if (data.user.app_metadata?.lg === true) return data.user.email || data.user.id;
-  // Hub admins (Allen, James, Steve) may start a sync with their own sign-in (approved by James, Dec 11).
-  const { data: p } = await db.from("people").select("id").eq("auth_user_id", data.user.id).eq("role", "admin").eq("active", true).maybeSingle();
+  const m = data.user.app_metadata || {};
+  if (m.lg === true && !m.lg_role) return data.user.email || data.user.id; // shared Lead Gen login
+  const { data: p } = await db.from("people").select("id").eq("auth_user_id", data.user.id).in("role", ["admin", "sales_rep"]).eq("active", true).maybeSingle();
   return p ? (data.user.email || data.user.id) : null;
 }
 

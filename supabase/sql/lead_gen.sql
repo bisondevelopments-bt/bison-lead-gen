@@ -122,14 +122,43 @@ drop trigger if exists lg_leads_price on public.lg_leads;
 create trigger lg_leads_price after insert or update of price on public.lg_leads for each row execute function public.lg_track_price();
 
 -------------------------------------------------------------------------------
--- Who may see leads: the Lead Gen login (app_metadata.lg = true), or any hub admin signed in with their own login.
+-- Who may see leads (Dec 18: decided by the hub's People page, like the Job Tracker and BuildTrack):
+--   people.role = 'admin' (Operations) or 'sales_rep', with an active row on the team list.
+--   Until it is turned off, the shared Lead Gen login (app_metadata.lg = true, no lg_role) still works too.
 -------------------------------------------------------------------------------
+-- The signed-in person's role on the team list, sales reps included (the hub's my_role() hides sales reps from the other apps).
+create or replace function public.lg_person_role() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare r text;
+begin
+  if to_regclass('public.people') is null then return null; end if;
+  execute 'select role from public.people where auth_user_id = auth.uid() and active limit 1' into r;
+  return r;
+end $$;
+revoke all on function public.lg_person_role() from public, anon;
+grant execute on function public.lg_person_role() to authenticated;
+
 create or replace function public.lg_allowed() returns boolean
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if coalesce((auth.jwt() -> 'app_metadata' ->> 'lg')::boolean, false) then return true; end if;
-  if to_regprocedure('public.is_admin()') is not null then return public.is_admin(); end if;
+  if public.lg_person_role() in ('admin', 'sales_rep') then return true; end if;
+  -- shared Lead Gen login (remove once everyone has their own sign-in)
+  if coalesce((auth.jwt() -> 'app_metadata' ->> 'lg')::boolean, false)
+     and coalesce(auth.jwt() -> 'app_metadata' ->> 'lg_role', '') = '' then return true; end if;
   return false;
+end $$;
+
+-- Sales reps made before Dec 18 lived only on their sign-in (app_metadata.lg_role = 'sales_rep'); put them on the team list.
+do $$
+begin
+  if to_regclass('public.people') is null then return; end if;
+  insert into public.people (auth_user_id, name, email, role, active)
+  select u.id,
+         coalesce(nullif(u.raw_app_meta_data ->> 'name', ''), nullif(u.raw_user_meta_data ->> 'name', ''), u.email),
+         lower(u.email), 'sales_rep', coalesce((u.raw_app_meta_data ->> 'lg')::boolean, false)
+    from auth.users u
+   where u.raw_app_meta_data ->> 'lg_role' = 'sales_rep'
+     and not exists (select 1 from public.people p where p.auth_user_id = u.id or lower(p.email) = lower(u.email));
 end $$;
 
 do $$
@@ -408,7 +437,7 @@ begin
   return jsonb_build_object('allowed', public.lg_allowed(),
     'name', coalesce(v_name, auth.jwt() -> 'app_metadata' ->> 'name', auth.jwt() ->> 'email'),
     'admin', coalesce(to_regprocedure('public.is_admin()') is not null and public.is_admin(), false),
-    'role', case when auth.jwt() -> 'app_metadata' ->> 'lg_role' = 'sales_rep' then 'sales_rep' else null end);
+    'role', case when public.lg_person_role() = 'sales_rep' then 'sales_rep' else null end);
 end $$;
 revoke all on function public.lg_whoami() from public, anon;
 grant execute on function public.lg_whoami() to authenticated;
