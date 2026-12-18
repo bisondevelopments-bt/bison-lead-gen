@@ -20,6 +20,7 @@ alter table public.lg_parcels add column if not exists sewer_ft double precision
 alter table public.lg_parcels add column if not exists skip text;
 alter table public.lg_parcels add column if not exists cx double precision;
 alter table public.lg_parcels add column if not exists cy double precision;
+create index if not exists lg_parcels_county_loaded on public.lg_parcels (county, loaded_at);
 create index if not exists lg_parcels_prospect on public.lg_parcels (county, acres) where skip is null;
 create index if not exists lg_parcels_box on public.lg_parcels (minx, maxx, miny, maxy);
 

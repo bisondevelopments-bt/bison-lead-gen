@@ -176,7 +176,10 @@ def load(county, rows):
         r["loaded_at"] = now
     for i in range(0, len(rows), 400):
         api("POST", "lg_parcels", rows[i:i + 400], prefer="resolution=merge-duplicates,return=minimal")
-    api("DELETE", "lg_parcels?county=eq." + urllib.parse.quote(county) + "&loaded_at=lt." + start)
+    try:
+        api("DELETE", "lg_parcels?county=eq." + urllib.parse.quote(county) + "&loaded_at=lt." + start)
+    except SystemExit as e:  # the new data is saved; only parcels removed from the county's file may linger until the next load
+        print(f"{county}: couldn't clear parcels no longer in the file ({e})", flush=True)
     mb = len(json.dumps(rows, separators=(",", ":"))) / 1e6
     print(f"{county}: saved {len(rows)} parcels ({mb:.1f} MB of data)", flush=True)
 
