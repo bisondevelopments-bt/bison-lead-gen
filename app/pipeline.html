@@ -779,7 +779,7 @@ function renderDev(){
 // Sewer lines are traced from each town's sewer map (photo) and placed on the map; swap in the town's GIS files when we get them.
 // Parcels come from the TN Comptroller's county download, loaded on parcels.html (business use allowed). Phone numbers and emails aren't in tax records.
 let DEVVIEW=(()=>{try{return localStorage.getItem('lp-devview')||'tracts'}catch(_){return 'tracts'}})();
-const SFCFG=load('lp-sf',{ft:500,minac:5,only:true});
+const SFCFG=load('lp-sf2',{ft:500,minac:5,only:false});
 const SFTOWNS={DeKalb:[{n:'Alexandria',file:'alexandria',s:'Sewer lines traced from the town\'s 2019 sewer map'},{n:'Smithville',s:'Get the sewer map'},{n:'Dowelltown',s:'Find out if it has sewer'},{n:'Liberty',s:'Find out if it has sewer'}]};
 const SFNEXT=['Smith','Wilson','Cannon','Putnam'];
 const SF={map:null,town:null,data:{},place:{},lines:null,zone:null,pl:null,P:new Map(),sel:null,align:null,counts:null,pros:{},loading:false,err:''};
@@ -834,20 +834,20 @@ function renderSewer(){
       <div class="dsec" style="margin-top:14px">Show parcels</div>
       <label class="sfin">Within <input type="number" id="sfFt" min="0" step="50" value="${SFCFG.ft}" inputmode="numeric"> ft of a sewer line</label>
       <label class="sfin">At least <input type="number" id="sfAc" min="0" step="0.5" value="${SFCFG.minac}" inputmode="decimal"> acres</label>
-      <label class="sfchk"><input type="checkbox" id="sfOnly"${SFCFG.only?' checked':''}> Only show matching parcels</label>
+      <label class="sfchk"><input type="checkbox" id="sfOnly"${SFCFG.only?' checked':''}> Hide the tax lines of parcels that don't match</label>
       <div id="sfParcelNote" class="note" style="margin-top:10px"></div>
       <div class="dsec" style="margin-top:14px">Prospects <span id="sfProsN" class="pill"></span></div><div id="sfPros"></div>
     </div>
     <div class="sfmain"><div class="mapbar"><span id="sfcount" class="dim">Loading the map…</span>
-      <span class="lg"><span><i style="background:#7B3FA0"></i>Sewer line</span><span><i style="background:rgba(123,63,160,.25)"></i>Near sewer</span><span><i style="background:#F5B700"></i>Matches</span></span>
+      <span class="lg"><span><i style="background:#7B3FA0"></i>Sewer line</span><span><i style="background:rgba(123,63,160,.25)"></i>Near sewer</span><span><i style="background:#F5B700"></i>Matches</span><span><i style="background:#fff;border:1.5px solid #1E8C3A;width:8px;height:8px"></i>Tax lines</span></span>
       <button type="button" class="lnk" id="sfAlign">Line up the sewer lines</button></div>
       <div id="sfAlignBar" class="sfalign" hidden></div>
       <div class="mapwrap"><div id="sfmap" role="region" aria-label="Sewer Finder map"></div></div>
       <p class="note" style="margin:6px 0 0" id="sfsrc"></p>
       <div id="sfList"></div></div></div>`;
-    $('#sfFt').oninput=e=>{SFCFG.ft=Math.max(0,+e.target.value||0);save('lp-sf',SFCFG);sfZone();sfScore();sfDraw()};
-    $('#sfAc').oninput=e=>{SFCFG.minac=Math.max(0,+e.target.value||0);save('lp-sf',SFCFG);sfDraw()};
-    $('#sfOnly').onchange=e=>{SFCFG.only=e.target.checked;save('lp-sf',SFCFG);sfDraw()};
+    $('#sfFt').oninput=e=>{SFCFG.ft=Math.max(0,+e.target.value||0);save('lp-sf2',SFCFG);sfZone();sfScore();sfDraw()};
+    $('#sfAc').oninput=e=>{SFCFG.minac=Math.max(0,+e.target.value||0);save('lp-sf2',SFCFG);sfDraw()};
+    $('#sfOnly').onchange=e=>{SFCFG.only=e.target.checked;save('lp-sf2',SFCFG);sfDraw()};
     $('#sfAlign').onclick=()=>sfAlignStart();
   }
   sfInit();
@@ -889,7 +889,7 @@ function sfZone(){if(!SF.map||!SF.zone)return;SF.zone.clearLayers();if(!SFCFG.ft
   for(const t in SF.data)sfLines(t).forEach(l=>window.L.polyline(l,{color:'#7B3FA0',weight:w,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,pane:'sfzone',renderer:SF.zr}).addTo(SF.zone))}
 let SFT=0;
 async function sfLoadParcels(){if(!SF.map||!window.LG_HUB)return;const z=SF.map.getZoom(),my=++SFT;
-  if(z<14){$('#sfcount').textContent='Zoom in to see parcels.';sfDraw();return}
+  if(z<14){$('#sfcount').textContent='Zoom in to see the tax lines.';sfDraw();return}
   const bb=SF.map.getBounds().pad(.2);
   try{SF.loading=true;$('#sfcount').textContent='Loading parcels…';
     const rows=await LG_HUB.parcelsIn(bb.getWest(),bb.getSouth(),bb.getEast(),bb.getNorth(),4000);if(my!==SFT)return;
@@ -907,9 +907,9 @@ function sfScore(){const segs=sfSegs();const buf=Math.max(SFCFG.ft,2000)/3.28084
 function sfDraw(){if(!SF.map||!SF.pl)return;const Lf=window.L;SF.pl.clearLayers();const z=SF.map.getZoom();
   const ms=new Set(sfMatches().map(x=>x.k));
   if(z>=14)for(const x of SF.P.values()){const m=ms.has(x.k),pk=SF.pros[prosKey(x)];if(SFCFG.only&&!m&&!pk&&SF.sel!==x)continue;
-    const ly=Lf.geoJSON(x.geom,{style:{color:SF.sel===x?'#1D2733':pk?'#2E7D4F':m?'#B8860B':'#8a8f98',weight:SF.sel===x?3:m||pk?1.5:.7,fillColor:pk?'#2E7D4F':m?'#F5B700':'#8a8f98',fillOpacity:SF.sel===x?.45:m||pk?.32:.04}});
+    const ly=Lf.geoJSON(x.geom,{style:{color:SF.sel===x?'#1D2733':pk?'#2E7D4F':m?'#B8860B':'#1E8C3A',weight:SF.sel===x?3:m||pk?1.6:.9,opacity:m||pk||SF.sel===x?1:.85,fillColor:pk?'#2E7D4F':m?'#F5B700':'#1E8C3A',fillOpacity:SF.sel===x?.45:m||pk?.32:.03}});
     ly.on('click',()=>sfSelect(x));ly.addTo(SF.pl)}
-  const n=ms.size;if(!SF.loading)$('#sfcount').textContent=z<14?'Zoom in to see parcels.':SF.P.size?`${n} parcel${n===1?'':'s'} in view of ${SFCFG.minac}+ acres within ${SFCFG.ft} ft of sewer`:'No parcels loaded for this area yet.';
+  const n=ms.size;if(!SF.loading)$('#sfcount').textContent=z<14?'Zoom in to see the tax lines.':SF.P.size?`${n} parcel${n===1?'':'s'} in view of ${SFCFG.minac}+ acres within ${SFCFG.ft} ft of sewer`:'No tax lines yet: DeKalb\'s parcel file isn\'t loaded.';
   sfList()}
 function sfList(){const el=$('#sfList');if(!el)return;const M=sfMatches().slice(0,200);
   el.innerHTML=M.length?`<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Owner</th><th>Property</th><th class="num">Acres</th><th class="num">To sewer</th><th>Mailing address</th><th></th></tr></thead><tbody>${M.map(x=>{const i=parcelInfo(x),pk=SF.pros[prosKey(x)];
