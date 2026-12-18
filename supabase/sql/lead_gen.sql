@@ -238,7 +238,7 @@ create or replace function public.lg_under_contract(p_id text, p_contract date, 
 language plpgsql security definer set search_path = public as $$
 declare
   l public.lg_leads; v_job text; m text[];
-  v_home text := case when p_home in ('site', 'site_built') then 'site' else 'manufactured' end;
+  v_home text := case when p_home in ('site', 'site_built') then 'site' else 'mfg' end;  -- the hub's values: site / mfg (Dec 18: was 'manufactured', which the Job Tracker didn't recognize)
 begin
   if not public.lg_allowed() then raise exception 'not allowed' using errcode = '42501'; end if;
   select * into l from public.lg_leads where id = p_id for update;
