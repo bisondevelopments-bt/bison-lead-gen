@@ -80,6 +80,8 @@ create table if not exists public.lg_price_history (
 create index if not exists lg_price_history_lead_idx on public.lg_price_history (lead_id, at desc);
 
 -- Who did what in Lead Gen: marks, contracts, developments added.
+-- Dec 18: no longer written. These now go to the hub's activity_log (app 'lot-pipeline', tbl 'lg_leads');
+-- earlier rows are copied there below. The table stays only as a backup and can be dropped later.
 create table if not exists public.lg_activity (
   id       bigint generated always as identity primary key,
   lead_id  text        not null,
@@ -190,7 +192,7 @@ begin
      set mark = coalesce(p_mark, ''), mark_by = auth.uid(), mark_at = now(),
          mark_pending = (l.kind = 'lot' and l.sheet_tab is not null)
    where id = p_id;
-  insert into public.lg_activity (lead_id, action, detail) values (p_id, 'mark', jsonb_build_object('mark', coalesce(p_mark, '')));
+  perform public.hub_log_action('lg_leads', p_id, 'mark', jsonb_build_object('mark', coalesce(p_mark, '')));
 end $$;
 
 -------------------------------------------------------------------------------
@@ -224,7 +226,7 @@ begin
     listing_url = excluded.listing_url, dev_lots = excluded.dev_lots, dev_per_lot = excluded.dev_per_lot,
     dev = excluded.dev, info = d.info || excluded.info
   where d.kind = 'development';
-  insert into public.lg_activity (lead_id, action, detail) values (v_id, 'save_development', p);
+  perform public.hub_log_action('lg_leads', v_id, 'save_development', p);
   return v_id;
 end $$;
 
@@ -255,8 +257,7 @@ begin
                                   'closing_date', p_closing, 'dw', l.dw, 'dw_profit', l.dw_profit, 'dw_margin', l.dw_margin,
                                   'sb', l.sb, 'sb_profit', l.sb_profit, 'frozen_at', now())
   where id = p_id;
-  insert into public.lg_activity (lead_id, action, detail)
-    values (p_id, 'under_contract', jsonb_build_object('job_id', v_job, 'home', v_home, 'contract_date', p_contract, 'closing_date', p_closing));
+  perform public.hub_log_action('lg_leads', p_id, 'under_contract', jsonb_build_object('job_id', v_job, 'home', v_home, 'contract_date', p_contract, 'closing_date', p_closing));
   return v_job;
 end $$;
 
@@ -269,7 +270,7 @@ begin
   update public.lg_leads set status = 'closed', closed_at = coalesce(p_date, current_date)
    where id = p_id and status = 'under_contract';
   if not found then raise exception 'Only a lead under contract can be closed'; end if;
-  insert into public.lg_activity (lead_id, action, detail) values (p_id, 'closed', jsonb_build_object('date', coalesce(p_date, current_date)));
+  perform public.hub_log_action('lg_leads', p_id, 'closed', jsonb_build_object('date', coalesce(p_date, current_date)));
 end $$;
 
 create or replace function public.lg_close_finished() returns integer
@@ -467,3 +468,18 @@ create policy lg_files_read   on storage.objects for select to authenticated usi
 create policy lg_files_insert on storage.objects for insert to authenticated with check (bucket_id = 'lg-files' and public.lg_allowed());
 create policy lg_files_update on storage.objects for update to authenticated using (bucket_id = 'lg-files' and public.lg_allowed());
 create policy lg_files_delete on storage.objects for delete to authenticated using (bucket_id = 'lg-files' and public.lg_allowed());
+
+
+-------------------------------------------------------------------------------
+-- Dec 18: copy the Lot Pipeline's earlier history into the hub's one activity log (safe to run again).
+-------------------------------------------------------------------------------
+do $$
+begin
+  if to_regclass('public.activity_log') is null then return; end if;
+  insert into public.activity_log (at, actor, actor_name, app, tbl, row_id, action, detail)
+  select a.at, a.by_user, (select name from public.people p where p.auth_user_id = a.by_user limit 1),
+         'lot-pipeline', 'lg_leads', a.lead_id, a.action, a.detail
+    from public.lg_activity a
+   where not exists (select 1 from public.activity_log l
+                      where l.app = 'lot-pipeline' and l.tbl = 'lg_leads' and l.row_id = a.lead_id and l.action = a.action and l.at = a.at);
+end $$;
