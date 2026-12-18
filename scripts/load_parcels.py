@@ -131,16 +131,23 @@ def rows_for(county, data):
         out.append({"county": county, "skip": skip_reason(props), "cx": round(c.x, 6), "cy": round(c.y, 6), "id": pid, "props": props, "geom": gj, "minx": round(x0, 6), "miny": round(y0, 6), "maxx": round(x1, 6), "maxy": round(y1, 6),
                     "acres": round(acres, 3) if acres else None})
     # Feet to the nearest parcel the tax record lists on public sewer (0 when it is on public sewer itself).
-    pub = [g for g, on in props_ft if on]
-    tree = STRtree(pub) if pub else None
-    for row, (g, on) in zip(out, props_ft):
-        if on:
-            row["sewer_ft"] = 0
-        elif tree is not None:
-            idx, dist = tree.query_nearest(g, max_distance=NEAR_MAX_FT, return_distance=True)
-            row["sewer_ft"] = round(float(dist[0])) if len(dist) else None
-        else:
-            row["sewer_ft"] = None
+    # Feet to the 5 nearest parcels the tax record lists on public sewer (itself counts as 0), so the app can ask for
+    # "at least N on-sewer parcels within X ft" and one mis-coded parcel doesn't light up its neighbors.
+    import numpy as np, shapely
+    geoms = np.array([g for g, _ in props_ft], dtype=object)
+    pub_idx = np.array([i for i, (_, on) in enumerate(props_ft) if on], dtype=int)
+    near_d = [[] for _ in out]
+    if len(pub_idx):
+        tree = STRtree(geoms[pub_idx])
+        src, dst = tree.query(geoms, predicate="dwithin", distance=NEAR_MAX_FT)
+        dist = shapely.distance(geoms[src], geoms[pub_idx][dst])
+        for a, d in zip(src.tolist(), dist.tolist()):
+            near_d[a].append(d)
+    for row, ds in zip(out, near_d):
+        ds = sorted(round(d) for d in ds)[:5]
+        row["sewer_d"] = ds
+        row["sewer_ft"] = ds[0] if ds else None
+    pub = pub_idx
     near = sum(1 for r in out if r["sewer_ft"] is not None and r["sewer_ft"] <= 500)
     print(f"{county}: {len(out)} parcels, {len(owners)} owner records, {len(pub)} on public sewer, {near} within 500 ft, "
           f"{sum(1 for r in out if r['skip'])} left out (government, church, utility, cemetery), {skipped} skipped", flush=True)

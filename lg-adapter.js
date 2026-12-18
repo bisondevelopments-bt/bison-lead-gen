@@ -243,8 +243,8 @@
     if (error) throw err("unavailable", error.message);
     return data || [];
   };
-  hub.parcelProspects = async (county, min, max, ft, lim) => {
-    const { data, error } = await sb.rpc("lg_parcel_prospects", { p_county: county || null, p_min: min, p_max: max, p_ft: ft, lim: lim || 500 });
+  hub.parcelProspects = async (county, min, max, ft, lim, n, skip) => {
+    const { data, error } = await sb.rpc("lg_parcel_prospects", { p_county: county || null, p_min: min, p_max: max, p_ft: ft, lim: lim || 500, p_n: n || 1, p_skip: skip || [] });
     if (error) throw err("unavailable", error.message);
     return data || [];
   };

@@ -18,10 +18,12 @@ create table if not exists public.lg_parcels (
 -- Filled by the loader: feet to the nearest parcel on public sewer (tax record), why it's left out, and a point inside it.
 alter table public.lg_parcels add column if not exists sewer_ft double precision;
 alter table public.lg_parcels add column if not exists skip text;
+alter table public.lg_parcels add column if not exists sewer_d double precision[];  -- feet to the 5 nearest on-sewer parcels
 alter table public.lg_parcels add column if not exists cx double precision;
 alter table public.lg_parcels add column if not exists cy double precision;
 create index if not exists lg_parcels_county_loaded on public.lg_parcels (county, loaded_at);
-create index if not exists lg_parcels_prospect on public.lg_parcels (county, acres) where skip is null;
+drop index if exists public.lg_parcels_prospect;
+create index if not exists lg_parcels_prospect2 on public.lg_parcels (county, acres);
 create index if not exists lg_parcels_box on public.lg_parcels (minx, maxx, miny, maxy);
 
 alter table public.lg_parcels enable row level security;
@@ -45,21 +47,25 @@ create policy lg_parcels_delete on public.lg_parcels for delete to authenticated
 -- Parcels whose box touches the map view (capped so a wide view can't pull a whole county at once).
 drop function if exists public.lg_parcels_in(double precision, double precision, double precision, double precision, int);
 create or replace function public.lg_parcels_in(w double precision, s double precision, e double precision, n double precision, lim int default 3000)
-returns table (county text, id text, props jsonb, geom jsonb, acres double precision, sewer_ft double precision, skip text)
+returns table (county text, id text, props jsonb, geom jsonb, acres double precision, sewer_ft double precision, sewer_d double precision[], skip text)
 language sql stable security invoker set search_path = public as $$
-  select p.county, p.id, p.props, p.geom, p.acres, p.sewer_ft, p.skip from public.lg_parcels p
+  select p.county, p.id, p.props, p.geom, p.acres, p.sewer_ft, p.sewer_d, p.skip from public.lg_parcels p
   where p.maxx >= w and p.minx <= e and p.maxy >= s and p.miny <= n
   limit least(greatest(lim, 1), 5000)
 $$;
 
--- The prospect list: tracts in the size range within the distance of public sewer, owners left out as marked. Biggest first.
-create or replace function public.lg_parcel_prospects(p_county text, p_min double precision, p_max double precision, p_ft double precision, lim int default 500)
-returns table (county text, id text, props jsonb, acres double precision, sewer_ft double precision, cx double precision, cy double precision)
+-- The prospect list: tracts in the size range where at least p_n parcels on public sewer are within p_ft (tax records),
+-- owners in the p_skip groups left out. Biggest first.
+drop function if exists public.lg_parcel_prospects(text, double precision, double precision, double precision, int);
+create or replace function public.lg_parcel_prospects(p_county text, p_min double precision, p_max double precision, p_ft double precision,
+  lim int default 500, p_n int default 1, p_skip text[] default array['Government','Church','Utility','Cemetery','Tax exempt'])
+returns table (county text, id text, props jsonb, acres double precision, sewer_ft double precision, sewer_d double precision[], cx double precision, cy double precision, skip text)
 language sql stable security invoker set search_path = public as $$
-  select p.county, p.id, p.props, p.acres, p.sewer_ft, p.cx, p.cy from public.lg_parcels p
-  where p.skip is null and (p_county is null or p_county = '' or p.county = p_county)
+  select p.county, p.id, p.props, p.acres, p.sewer_ft, p.sewer_d, p.cx, p.cy, p.skip from public.lg_parcels p
+  where (p.skip is null or not (p.skip = any(coalesce(p_skip, '{}'))))
+    and (p_county is null or p_county = '' or p.county = p_county)
     and p.acres >= coalesce(p_min, 0) and (p_max is null or p.acres <= p_max)
-    and p.sewer_ft is not null and p.sewer_ft <= coalesce(p_ft, 500)
+    and coalesce(p.sewer_d[greatest(1, least(coalesce(p_n, 1), 5))], case when greatest(1, coalesce(p_n, 1)) = 1 then p.sewer_ft end) <= coalesce(p_ft, 500)
   order by p.acres desc
   limit least(greatest(lim, 1), 2000)
 $$;
@@ -84,5 +90,5 @@ $$;
 
 grant execute on function public.lg_parcels_in(double precision, double precision, double precision, double precision, int) to authenticated;
 grant execute on function public.lg_parcel_counts() to authenticated;
-grant execute on function public.lg_parcel_prospects(text, double precision, double precision, double precision, int) to authenticated;
+grant execute on function public.lg_parcel_prospects(text, double precision, double precision, double precision, int, int, text[]) to authenticated;
 grant execute on function public.lg_is_admin() to authenticated;
