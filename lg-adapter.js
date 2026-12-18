@@ -248,6 +248,11 @@
     if (error) throw err("unavailable", error.message);
     return data || [];
   };
+  hub.sewerNear = async (pts) => {
+    const { data, error } = await sb.rpc("lg_sewer_near", { p_lat: pts.map((p) => p[0]), p_lng: pts.map((p) => p[1]), p_km: 1.5 });
+    if (error) throw err("unavailable", error.message);
+    return data || [];
+  };
   hub.parcelCounts = async () => {
     const { data, error } = await sb.rpc("lg_parcel_counts");
     if (error) throw err("unavailable", error.message);

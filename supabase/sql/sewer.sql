@@ -64,6 +64,17 @@ language sql stable security invoker set search_path = public as $$
   limit least(greatest(lim, 1), 2000)
 $$;
 
+-- For the town list: how many parcels near each point the tax records list on public sewer (box of about p_km each way).
+create or replace function public.lg_sewer_near(p_lat double precision[], p_lng double precision[], p_km double precision default 1.5)
+returns table (i int, n bigint)
+language sql stable security invoker set search_path = public as $$
+  select g.i, (select count(*) from public.lg_parcels p
+     where p.sewer_ft = 0 and p.maxx >= p_lng[g.i] - p_km/90.0 and p.minx <= p_lng[g.i] + p_km/90.0
+       and p.maxy >= p_lat[g.i] - p_km/111.0 and p.miny <= p_lat[g.i] + p_km/111.0)
+  from generate_subscripts(p_lat, 1) as g(i)
+$$;
+grant execute on function public.lg_sewer_near(double precision[], double precision[], double precision) to authenticated;
+
 -- How many parcels each county has, for the Sewer Finder's county list.
 create or replace function public.lg_parcel_counts()
 returns table (county text, n bigint, loaded_at timestamptz)
