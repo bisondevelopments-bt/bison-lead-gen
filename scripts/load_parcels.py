@@ -132,7 +132,8 @@ def load(county, rows):
     api("DELETE", "lg_parcels?county=eq." + urllib.parse.quote(county))
     for i in range(0, len(rows), 400):
         api("POST", "lg_parcels", rows[i:i + 400], prefer="resolution=merge-duplicates,return=minimal")
-    print(f"{county}: saved {len(rows)} parcels", flush=True)
+    mb = len(json.dumps(rows, separators=(",", ":"))) / 1e6
+    print(f"{county}: saved {len(rows)} parcels ({mb:.1f} MB of data)", flush=True)
 
 
 if __name__ == "__main__":
