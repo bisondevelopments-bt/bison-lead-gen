@@ -33,6 +33,13 @@ The Job Tracker team login, PMs, field supervisors and accounting see nothing he
 
 **Developments** (5+ acres) are added with *+ Add* until a search fills them in. The app works out lots (2.5 per acre on sewer, 1 on septic, after 25% for roads and drainage) and land cost per lot against the $15,000 target ($20,000 with a flag).
 
+## Sewer Finder (Developments → Sewer Finder)
+
+Finds development land near town sewer: county → towns with sewer → sewer lines over tax parcels.
+- **Sewer lines** are traced by hand from each town's sewer map and saved in `static/data/sewer/<town>.json` (photo pixel coordinates). The app places them on the map; **Line up the sewer lines** lets you drag them onto the streets, saved for everyone in `lg_docs` (`sewer/<town>`). Swap in the town's GIS files when we get them. Pilot: Alexandria (DeKalb), from the Warren & Associates map of 5/20/2019; Inset #1 isn't traced yet.
+- **Parcels** come from the TN Comptroller's county parcel download (business use allowed; the ArcGIS "Public Use" parcel service is not for commercial use, so it isn't used). A hub admin loads a county's zip on `parcels.html`; shapes are converted to lat/lng in the browser (`static/vendor/shp.min.js`, shpjs, MIT) and saved to `lg_parcels` (`supabase/sql/sewer.sql`). Loading a county again replaces it.
+- **Click a parcel** for the owner, mailing address, acres and distance to sewer, and **Save as a prospect** (`lg_docs` `prospects/…`, with status and notes). Phone numbers and emails aren't in tax records; they need a skip-trace service and do-not-call compliance.
+
 ## One-time setup
 
 Done Dec 5, 2026: Google service account `lead-gen-sync` shares the sheet; GitHub variables, secrets and Pages are set.

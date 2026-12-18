@@ -51,6 +51,7 @@ def page(src, out):
 
 page("pipeline.html", "index.html")
 page("import.html", "import.html")
+page("parcels.html", "parcels.html")
 for f in ("lg-adapter.js", "sw.js"):
     shutil.copy(os.path.join(ROOT, f), SITE)
 

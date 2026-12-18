@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lot Pipeline · Load county parcels</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#F4F5F3;color:#1D2733}
+main{max-width:640px;margin:40px auto;padding:0 18px}
+h1{font-size:28px;margin:0 0 6px}p{margin:0 0 14px;color:#4B5763}
+.card{background:#fff;border:1px solid #D9DEE3;border-radius:10px;padding:20px;margin-top:18px}
+label{display:grid;gap:5px;font-weight:600;margin-bottom:14px}
+select,input[type=text]{font:inherit;border:1px solid #C9D0D6;border-radius:6px;padding:9px 10px}
+label.drop{display:grid;place-items:center;border:2px dashed #B7C0C8;border-radius:10px;padding:28px 16px;text-align:center;cursor:pointer}
+label.drop:hover,label.drop.on{border-color:#F5B700;background:#FFF9E6}
+label.drop span{font-weight:400;color:#5C6975;font-size:14px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+button{font:inherit;font-weight:700;border:0;border-radius:6px;padding:10px 16px;background:#F5B700;color:#1D2733;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+ol{margin:14px 0 0;padding-left:20px}li{margin:4px 0}li.ok{color:#2E7D4F}li.bad{color:#B83227}
+a.btn{display:inline-block;margin-top:16px;background:#1D2733;color:#fff;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:6px}
+.small{font-size:14px;color:#5C6975}
+</style>
+<script src="vendor/shp.min.js"></script>
+</head>
+<body>
+<main>
+<h1>Load county parcels</h1>
+<p>For the Sewer Finder on the Developments tab. Use the county's parcel download from the Tennessee Comptroller (the free download that allows business use). Loading a county again replaces what was there.</p>
+<p class="small">Hub admins only. The file stays on your computer; only the parcel shapes and their tax-record columns are saved to the hub.</p>
+<div class="card" id="card">
+  <label>County<select id="cty"><option>DeKalb</option><option>Smith</option><option>Wilson</option><option>Sumner</option><option>Trousdale</option><option>Cannon</option><option>Macon</option><option>Putnam</option><option>Jackson</option><option>Clay</option><option>Warren</option><option>White</option></select></label>
+  <label class="drop" id="drop">Drop the county's parcel .zip here, or click to pick it<span>If the owner list came as a separate .csv, pick it too (hold Ctrl or ⌘ to pick both).</span><input type="file" id="f" accept=".zip,.csv,.txt" multiple></label>
+  <ol id="log"></ol>
+  <a class="btn" href="./" id="done" hidden>Open the Lot Pipeline</a>
+</div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const log=(t,c)=>{const li=document.createElement('li');li.textContent=t;if(c)li.className=c;$('#log').appendChild(li);return li};
+const drop=$('#drop'),inp=$('#f');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('on')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('on'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('on');go([...e.dataTransfer.files])});
+inp.addEventListener('change',()=>{go([...inp.files]);inp.value=''});
+
+const KEYS=['GISLINK','PARCELID','PARCEL_ID','PARCEL','PIN','PARCELNO','PARCEL_NO','PARID','CONTROL_MAP_PARCEL','ID'];
+const ACRES=['CALC_ACRES','CALCACRES','GIS_ACRES','GISACRES','ACRES','DEEDAC','DEED_ACRES','TOTAL_ACRES','ACREAGE'];
+const pick=(obj,names)=>{const up=Object.keys(obj||{});for(const n of names){const k=up.find(x=>x.toUpperCase()===n);if(k&&obj[k]!=null&&String(obj[k]).trim()!=='')return k}return null};
+// CSV with quotes
+function parseCSV(t){const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','||c==='\t'&&!t.slice(0,200).includes(',')){row.push(f);f=''}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}
+  const h=rows.shift()||[];return rows.filter(r=>r.length>1).map(r=>Object.fromEntries(h.map((k,i)=>[k.trim(),(r[i]??'').trim()])))}
+const r6=x=>Math.round(x*1e6)/1e6;
+function clean(ring){const o=[];for(const p of ring){const q=[r6(p[0]),r6(p[1])];const l=o[o.length-1];if(!l||l[0]!==q[0]||l[1]!==q[1])o.push(q)}return o}
+function tidy(g){if(g.type==='Polygon')return{type:'Polygon',coordinates:g.coordinates.map(clean)};
+  if(g.type==='MultiPolygon')return{type:'MultiPolygon',coordinates:g.coordinates.map(p=>p.map(clean))};return null}
+function box(g){let a=1e9,b=1e9,c=-1e9,d=-1e9;const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  for(const p of polys)for(const r of p)for(const [x,y] of r){if(x<a)a=x;if(y<b)b=y;if(x>c)c=x;if(y>d)d=y}return[a,b,c,d]}
+// Acres from the shape (for counties whose file has no acres column).
+function areaAc(g){const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;let m2=0;
+  for(const p of polys)p.forEach((r,ri)=>{let s=0;const lat0=r[0][1]*Math.PI/180,kx=111320*Math.cos(lat0),ky=110540;
+    for(let i=0;i<r.length-1;i++){s+=(r[i][0]*kx)*(r[i+1][1]*ky)-(r[i+1][0]*kx)*(r[i][1]*ky)}m2+=(ri?-1:1)*Math.abs(s)/2});
+  return Math.round(m2/4046.86*100)/100}
+
+async function go(files){
+  $('#log').innerHTML='';$('#done').hidden=true;
+  const H=window.LG_HUB;await H.ready;
+  if(!(H.me&&H.me.admin)){log('Only hub admins can load parcels.','bad');return}
+  const zip=files.find(f=>/\.zip$/i.test(f.name)),csv=files.find(f=>/\.(csv|txt)$/i.test(f.name));
+  if(!zip){log('Pick the county parcel .zip.','bad');return}
+  const county=$('#cty').value;
+  let li=log('Reading '+zip.name+'…');
+  let out;try{out=await shp(await zip.arrayBuffer())}catch(e){li.textContent='That zip has no shapefile I can read ('+(e.message||e)+').';li.className='bad';return}
+  const layers=(Array.isArray(out)?out:[out]).filter(fc=>fc&&fc.features&&fc.features.some(f=>f.geometry&&/Polygon/.test(f.geometry.type)));
+  if(!layers.length){li.textContent='No parcel shapes in that zip.';li.className='bad';return}
+  const fc=layers.sort((a,b)=>b.features.length-a.features.length)[0];
+  li.textContent=`Read ${fc.features.length.toLocaleString()} parcels${fc.fileName?' from '+fc.fileName:''}.`;li.className='ok';
+  const sample=fc.features.find(f=>f.properties)?.properties||{};
+  log('Columns: '+Object.keys(sample).join(', '));
+  let extra=null,extraKey=null;
+  if(csv){const l2=log('Reading '+csv.name+'…');const rows=parseCSV(await csv.text());
+    const cols=Object.keys(rows[0]||{});let best=null;
+    for(const k of Object.keys(sample)){const c=cols.find(x=>x.toUpperCase()===k.toUpperCase());if(!c)continue;
+      const set=new Set(rows.slice(0,5000).map(r=>String(r[c])));let hit=0;for(const f of fc.features.slice(0,3000))if(set.has(String(f.properties?.[k])))hit++;
+      if(!best||hit>best.hit)best={k,c,hit}}
+    if(best&&best.hit>0){extra=new Map(rows.map(r=>[String(r[best.c]),r]));extraKey=best.k;l2.textContent=`Joined ${rows.length.toLocaleString()} owner rows on ${best.k}.`;l2.className='ok'}
+    else{l2.textContent='Couldn\'t match that file to the parcels, so it was skipped.';l2.className='bad'}}
+  const idk=pick(sample,KEYS),ack=pick(sample,ACRES);
+  const rows=[];const seen=new Set();let skipped=0;
+  fc.features.forEach((f,i)=>{const g=f.geometry&&tidy(f.geometry);if(!g){skipped++;return}
+    let p={...(f.properties||{})};if(extra){const x=extra.get(String(p[extraKey]));if(x)p={...p,...x}}
+    for(const k of Object.keys(p))if(p[k]==null||p[k]==='')delete p[k];
+    let id=String(idk&&p[idk]!=null?p[idk]:'row'+i).trim();if(seen.has(id))id=id+'#'+i;seen.add(id);
+    const [minx,miny,maxx,maxy]=box(g);const ac=ack&&isFinite(+p[ack])&&+p[ack]>0?+p[ack]:areaAc(g);
+    rows.push({county,id,props:p,geom:g,minx,miny,maxx,maxy,acres:ac})});
+  if(skipped)log(skipped+' rows had no shape and were skipped.');
+  const w=rows.reduce((a,r)=>[Math.min(a[0],r.minx),Math.min(a[1],r.miny),Math.max(a[2],r.maxx),Math.max(a[3],r.maxy)],[1e9,1e9,-1e9,-1e9]);
+  if(w[0]<-90.5||w[2]>-81.5||w[1]<34.9||w[3]>36.8){log('These shapes aren\'t in Tennessee lat/lng, so the zip is probably missing its .prj file. Nothing was saved.','bad');return}
+  li=log(`Replacing ${county} County parcels…`);
+  try{await H.parcelsClear(county)}catch(e){li.textContent='Couldn\'t clear the old parcels: '+e.message;li.className='bad';return}
+  const N=400;let done=0;
+  for(let i=0;i<rows.length;i+=N){try{await H.parcelsPut(rows.slice(i,i+N))}catch(e){li.textContent=`Stopped after ${done.toLocaleString()} parcels: ${e.message}. Drop the file again to retry.`;li.className='bad';return}
+    done=Math.min(rows.length,i+N);li.textContent=`Saving ${county} County parcels… ${done.toLocaleString()} of ${rows.length.toLocaleString()}`}
+  li.textContent=`Saved ${rows.length.toLocaleString()} ${county} County parcels.`;li.className='ok';
+  log('Open the Lot Pipeline → Developments → Sewer Finder to see them.','ok');$('#done').hidden=false;
+}
+}
+</script>
+</body>
+</html>

@@ -237,6 +237,25 @@
   hub.syncNow = () => callFn("lg-sync", {});
   hub.team = (body) => callFn("lg-team", body);
   hub.addLead = (lead) => callFn("lg-sync", { action: "add_lead", lead: { ...lead, by_name: hub.me && hub.me.name } });
+  /* Sewer Finder: county parcels (lg_parcels) */
+  hub.parcelsIn = async (w, s_, e, n, lim) => {
+    const { data, error } = await sb.rpc("lg_parcels_in", { w, s: s_, e, n, lim: lim || 3000 });
+    if (error) throw err("unavailable", error.message);
+    return data || [];
+  };
+  hub.parcelCounts = async () => {
+    const { data, error } = await sb.rpc("lg_parcel_counts");
+    if (error) throw err("unavailable", error.message);
+    return data || [];
+  };
+  hub.parcelsClear = async (county) => {
+    const { error } = await sb.from("lg_parcels").delete().eq("county", county);
+    if (error) throw err("unavailable", error.message);
+  };
+  hub.parcelsPut = async (rows) => {
+    const { error } = await sb.from("lg_parcels").upsert(rows);
+    if (error) throw err("unavailable", error.message);
+  };
 
   const APIS = { db, assets: assetsApi, sample: sampleApi };
   window.claude = Object.freeze({ use: (name) => ready.then(() => APIS[name] || null) });

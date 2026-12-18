@@ -400,6 +400,23 @@ td.need{white-space:nowrap;width:1%}
 .lmseg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}
 .lmseg button{border:0;background:var(--panel);color:inherit;font:inherit;font-size:14px;padding:6px 14px;min-height:34px;cursor:pointer}
 .lmseg button.on{background:var(--ink);color:var(--bg)}
+.devsw{margin-bottom:12px}
+.sfwrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
+.sfside{display:grid;gap:6px;align-content:start;padding:14px;color:var(--ink)}
+.sfside .dsec{margin:0}
+.sfcty,.sftown{display:grid;gap:1px;text-align:left;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;border-radius:6px;padding:8px 10px;cursor:pointer}
+.sfcty{display:flex;justify-content:space-between;align-items:center;font-weight:700}.sfcty.on{border-color:var(--ink)}
+.sftown small{font-size:12px;color:var(--muted)}.sftown.todo{cursor:default;opacity:.75;border-style:dashed}
+.sfin{display:flex;align-items:center;gap:6px;font-size:14px;flex-wrap:wrap}.sfin input{width:76px;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:var(--panel);color:inherit}
+.sfchk{display:flex;align-items:center;gap:8px;font-size:14px}
+.sfalign{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--yellow-soft,#FFF6D6);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:14px}
+.sfalign .btn{min-height:36px;padding:4px 14px}
+.sfh span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#7B3FA0;color:#fff;font-size:17px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab}
+.sfpop{font-size:13px;line-height:1.4;display:grid;gap:2px;color:#1D2733}.sfpop .dim{color:#5C6975}.sfpop select,.sfpop textarea{font:inherit;border:1px solid #C9D0D6;border-radius:5px;padding:4px 6px}
+.sfprops{font-size:11px;border-collapse:collapse;margin-top:4px;max-height:200px;display:block;overflow:auto}.sfprops td{border-top:1px solid #E3E7EA;padding:2px 6px 2px 0;vertical-align:top}
+#sfmap{position:absolute;inset:0;background:var(--panel)}
+@media(max-width:860px){.sfwrap{grid-template-columns:minmax(0,1fr)}.sfmain{order:-1}}
+.sfalign[hidden]{display:none}
 .mapwrap{position:relative;isolation:isolate;z-index:0;height:max(440px,calc(100vh - 230px));border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
 #lotmap{position:absolute;inset:0;background:var(--panel)}
 .mapbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;margin-bottom:6px}
@@ -747,8 +764,10 @@ function devTable(){
    ${T.map(({l,c},i)=>`<tr data-tract="${i}" tabindex="0" style="cursor:pointer"><td><b>${esc(String(l.a).split(',')[0])}</b> <span class="dim">${esc(String(l.a).split(',').slice(1).join(',').trim())}</span>${l.u&&/^https:\/\//.test(l.u)?` <a href="${esc(l.u)}" target="_blank" rel="noopener" class="dim">listing ↗</a>`:''}${l.note?`<div class="dim" style="font-size:12px">${esc(l.note)}</div>`:''}</td><td>${esc(l.c||'—')}</td><td class="num">${l.ac??'—'}</td><td class="num">${l.p!=null?money(l.p):'—'}</td><td class="num">${c.lots}</td><td class="num">${money(c.land)}</td><td class="num">${money(c.allin)}</td><td><span class="pill ${c.v[0]}">${c.v[1]}</span></td></tr>`).join('')}
    </tbody></table><p class="note" style="padding:8px 12px">Uses the usable %, lots per acre and development cost in the quick check above. Click a tract to load it into the quick check.</p>`}
 function renderDev(){
+  if(DEVVIEW==='sewer'){renderSewer();return}
+  if(SF.map){SF.map.remove();SF.map=null}
   const f=[['acres','Acres'],['price','Asking price'],['usable','Usable %'],['lpa','Lots per acre (blank = 2.5 sewer / 1 septic)'],['dev','Development cost per lot']];
-  $('#body').innerHTML=`<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
+  $('#body').innerHTML=`${devSwitch()}<div class="calc"><div class="card"><h3>Quick check a tract</h3><div class="agrid">
    ${f.map(([k,n])=>`<label>${n}<input type="number" inputmode="decimal" data-d="${k}" value="${DEV[k]}"></label>`).join('')}
    <label>Utilities<select data-d="util"><option value="septic"${DEV.util==='septic'?' selected':''}>Septic</option><option value="sewer"${DEV.util==='sewer'?' selected':''}>Sewer</option></select></label></div>
    <p class="note" style="margin:10px 0 0">Development cost starts at $22,500, the middle of your $20k–$25k rural target. City deals ran $40k–$85k.</p></div>
@@ -756,6 +775,181 @@ function renderDev(){
    <div class="tablewrap">${devTable()}</div>`;
   devOut();
 }
+// ---------- Sewer Finder (Developments tab): county → towns with sewer → sewer lines over tax parcels ----------
+// Sewer lines are traced from each town's sewer map (photo) and placed on the map; swap in the town's GIS files when we get them.
+// Parcels come from the TN Comptroller's county download, loaded on parcels.html (business use allowed). Phone numbers and emails aren't in tax records.
+let DEVVIEW=(()=>{try{return localStorage.getItem('lp-devview')||'tracts'}catch(_){return 'tracts'}})();
+const SFCFG=load('lp-sf',{ft:500,minac:5,only:true});
+const SFTOWNS={DeKalb:[{n:'Alexandria',file:'alexandria',s:'Sewer lines traced from the town\'s 2019 sewer map'},{n:'Smithville',s:'Get the sewer map'},{n:'Dowelltown',s:'Find out if it has sewer'},{n:'Liberty',s:'Find out if it has sewer'}]};
+const SFNEXT=['Smith','Wilson','Cannon','Putnam'];
+const SF={map:null,town:null,data:{},place:{},lines:null,zone:null,pl:null,P:new Map(),sel:null,align:null,counts:null,pros:{},loading:false,err:''};
+const M_LAT=110574,mLng=lat=>111320*Math.cos(lat*Math.PI/180);
+function sfToLL(pl,x,y){const vx=(x-pl.px[0])*pl.mpp,vy=-(y-pl.px[1])*pl.mpp,t=(pl.rot||0)*Math.PI/180;
+  const e=vx*Math.cos(t)+vy*Math.sin(t),n=-vx*Math.sin(t)+vy*Math.cos(t);return [pl.lat+n/M_LAT,pl.lng+e/mLng(pl.lat)]}
+function sfPlaceFrom(pl,b,ll){// keep the anchor where it is; put photo point b at map point ll
+  const vx=b[0]-pl.px[0],vy=-(b[1]-pl.px[1]),te=(ll[1]-pl.lng)*mLng(pl.lat),tn=(ll[0]-pl.lat)*M_LAT;
+  const mpp=Math.hypot(te,tn)/Math.hypot(vx,vy),rot=(Math.atan2(vy,vx)-Math.atan2(tn,te))*180/Math.PI;return {...pl,mpp,rot}}
+const sfLines=t=>{const d=SF.data[t],pl=SF.place[t];return d&&pl?d.lines.map(l=>l.map(p=>sfToLL(pl,p[0],p[1]))):[]};
+// distances in feet, in a flat local frame
+function sfDist(parcel,segs){const g=parcel.geom,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;let best=1e12;
+  const lat0=segs.lat0,kx=mLng(lat0)*3.28084,ky=M_LAT*3.28084;
+  const sd=(ax,ay,bx,by,px,py)=>{const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;let t=L?((px-ax)*dx+(py-ay)*dy)/L:0;t=t<0?0:t>1?1:t;return Math.hypot(ax+t*dx-px,ay+t*dy-py)};
+  const cross=(a,b,c,d)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b)};
+  for(const p of polys)for(const r of p){const R=r.map(([x,y])=>[x*kx,y*ky]);
+    for(let i=0;i<R.length-1;i++){const a=R[i],b=R[i+1];
+      for(const s of segs){const c=s[0],d=s[1];if(cross(a,b,c,d))return 0;
+        const m=Math.min(sd(c[0],c[1],d[0],d[1],a[0],a[1]),sd(a[0],a[1],b[0],b[1],c[0],c[1]));if(m<best)best=m}}}
+  // a line that runs fully inside the parcel
+  if(best>0&&segs.length){const [px,py]=segs[0][0];for(const p of polys){const r=p[0].map(([x,y])=>[x*kx,y*ky]);let inside=false;
+    for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi)inside=!inside}if(inside)return 0}}
+  return best}
+function sfSegs(){const all=[];let lat0=36.08;for(const t in SF.data){const L=sfLines(t);if(L.length)lat0=L[0][0][0];
+    for(const l of L)for(let i=0;i<l.length-1;i++)all.push([l[i],l[i+1]])}
+  const kx=mLng(lat0)*3.28084,ky=M_LAT*3.28084;const segs=all.map(([a,b])=>[[a[1]*kx,a[0]*ky],[b[1]*kx,b[0]*ky]]);segs.lat0=lat0;return segs}
+const PF=(p,names)=>{for(const n of names){const k=Object.keys(p).find(x=>x.toUpperCase()===n);if(k&&String(p[k]).trim())return String(p[k]).trim()}return ''};
+function parcelInfo(x){const p=x.props||{};
+  const owner=[PF(p,['OWNER','OWNER1','OWNERNAME','OWNER_NAME','OWN1','OWNNAME','OWNER_1']),PF(p,['OWNER2','OWNER_2','OWN2','CAREOF','CARE_OF'])].filter(Boolean).join(' · ');
+  const mail=[PF(p,['MAILADDR','MAIL_ADDR','MAILADDRESS','MAILING_ADDRESS','OWNERADDR','OWNER_ADDR','ADDRESS','ADDR1','MAIL_ADD1']),
+    [PF(p,['MAILCITY','MAIL_CITY','CITY','OWNERCITY']),PF(p,['MAILSTATE','MAIL_STATE','STATE','ST']),PF(p,['MAILZIP','MAIL_ZIP','ZIP','ZIPCODE','ZIP_CODE'])].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const site=PF(p,['PROPADDR','PROP_ADDR','PROPERTY_ADDRESS','PROPADDRESS','SITUS','SITUSADDR','SITE_ADDR','LOCATION','LOC_ADDR','PROP_STREET'])||
+    [PF(p,['STREETNUM','ST_NUM','HOUSENO','PROP_NUM']),PF(p,['STREETNAME','ST_NAME','STREET','PROP_STR'])].filter(Boolean).join(' ');
+  const pid=PF(p,['PARCELID','PARCEL_ID','GISLINK','PIN','PARCEL','PARCELNO','CONTROL_MAP_PARCEL'])||x.id;
+  const val=PF(p,['TOTALAPPR','TOTAL_APPR','APPRAISED','APPR_VALUE','TOTAL_VALUE','TOTVAL']);
+  return {owner,mail,site,pid,val}}
+function sfCenter(x){const g=x.geom,r=(g.type==='Polygon'?g.coordinates:g.coordinates[0])[0];let a=0,b=0;r.forEach(p=>{a+=p[1];b+=p[0]});return [a/r.length,b/r.length]}
+function sfMatches(){if(!SF.map)return[];const bb=SF.map.getBounds();
+  return [...SF.P.values()].filter(x=>x.d!=null&&x.d<=SFCFG.ft&&(x.acres||0)>=SFCFG.minac&&bb.intersects([[x.miny??sfCenter(x)[0],x.minx??sfCenter(x)[1]],[x.maxy??sfCenter(x)[0],x.maxx??sfCenter(x)[1]]])).sort((a,b)=>(b.acres||0)-(a.acres||0))}
+const prosKey=x=>(x.county+'-'+x.id).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,150);
+
+function renderSewer(){
+  const b=$('#body'),me=(window.LG_HUB&&LG_HUB.me)||{};
+  if(!$('#sfmap')){if(SF.map){SF.map.remove();SF.map=null;SF.pl=null;SF.lines=null;SF.zone=null}
+    b.innerHTML=`${devSwitch()}
+    <div class="sfwrap"><div class="sfside card">
+      <div class="dsec">County</div>
+      <button type="button" class="sfcty on" aria-pressed="true">DeKalb <span class="pill">pilot</span></button>
+      <div class="note" style="margin:4px 0 0">Next: ${SFNEXT.join(', ')}</div>
+      <div class="dsec" style="margin-top:14px">Towns with sewer</div>
+      ${SFTOWNS.DeKalb.map(t=>`<button type="button" class="sftown${t.file?'':' todo'}" data-sftown="${esc(t.n)}"${t.file?'':' disabled'}><b>${esc(t.n)}</b><small>${t.file?'✓ ':'To do: '}${esc(t.s)}</small></button>`).join('')}
+      <div class="dsec" style="margin-top:14px">Show parcels</div>
+      <label class="sfin">Within <input type="number" id="sfFt" min="0" step="50" value="${SFCFG.ft}" inputmode="numeric"> ft of a sewer line</label>
+      <label class="sfin">At least <input type="number" id="sfAc" min="0" step="0.5" value="${SFCFG.minac}" inputmode="decimal"> acres</label>
+      <label class="sfchk"><input type="checkbox" id="sfOnly"${SFCFG.only?' checked':''}> Only show matching parcels</label>
+      <div id="sfParcelNote" class="note" style="margin-top:10px"></div>
+      <div class="dsec" style="margin-top:14px">Prospects <span id="sfProsN" class="pill"></span></div><div id="sfPros"></div>
+    </div>
+    <div class="sfmain"><div class="mapbar"><span id="sfcount" class="dim">Loading the map…</span>
+      <span class="lg"><span><i style="background:#7B3FA0"></i>Sewer line</span><span><i style="background:rgba(123,63,160,.25)"></i>Near sewer</span><span><i style="background:#F5B700"></i>Matches</span></span>
+      <button type="button" class="lnk" id="sfAlign">Line up the sewer lines</button></div>
+      <div id="sfAlignBar" class="sfalign" hidden></div>
+      <div class="mapwrap"><div id="sfmap" role="region" aria-label="Sewer Finder map"></div></div>
+      <p class="note" style="margin:6px 0 0" id="sfsrc"></p>
+      <div id="sfList"></div></div></div>`;
+    $('#sfFt').oninput=e=>{SFCFG.ft=Math.max(0,+e.target.value||0);save('lp-sf',SFCFG);sfZone();sfScore();sfDraw()};
+    $('#sfAc').oninput=e=>{SFCFG.minac=Math.max(0,+e.target.value||0);save('lp-sf',SFCFG);sfDraw()};
+    $('#sfOnly').onchange=e=>{SFCFG.only=e.target.checked;save('lp-sf',SFCFG);sfDraw()};
+    $('#sfAlign').onclick=()=>sfAlignStart();
+  }
+  sfInit();
+}
+function devSwitch(){return `<div class="devsw"><div class="lmseg" role="group" aria-label="Developments view" style="margin-left:0"><button type="button" data-devview="tracts" class="${DEVVIEW==='tracts'?'on':''}">Tracts</button><button type="button" data-devview="sewer" class="${DEVVIEW==='sewer'?'on':''}">Sewer Finder</button></div></div>`}
+document.addEventListener('click',e=>{const v=e.target.closest('[data-devview]');if(v){DEVVIEW=v.dataset.devview;try{localStorage.setItem('lp-devview',DEVVIEW)}catch(_){}renderDev();return}
+  const t=e.target.closest('[data-sftown]');if(t&&SF.map){const L=sfLines(t.dataset.sftown);if(L.length)SF.map.fitBounds(window.L.latLngBounds(L.flat()).pad(.15));return}
+  const pr=e.target.closest('[data-sfpros]');if(pr){const p=SF.pros[pr.dataset.sfpros];if(p&&SF.map&&p.ll){SF.map.setView(p.ll,17);const x=SF.P.get(p.pkey);if(x)sfSelect(x)}return}
+  const r=e.target.closest('[data-sfrow]');if(r){const x=SF.P.get(r.dataset.sfrow);if(x){SF.map.fitBounds([[x.miny,x.minx],[x.maxy,x.maxx]],{maxZoom:18});sfSelect(x)}}});
+async function sfInit(){
+  let Lf;try{Lf=await loadLeaflet()}catch(e){$('#sfcount').textContent='The map couldn\'t load. Check your connection and try again.';return}
+  try{await Promise.all(SFTOWNS.DeKalb.filter(t=>t.file&&!SF.data[t.n]).map(t=>fetch('data/sewer/'+t.file+'.json').then(r=>r.json()).then(d=>{SF.data[t.n]=d;SF.place[t.n]=SF.place[t.n]||d.place})))}catch(e){}
+  if(DB&&!SF.sub){SF.sub=1;
+    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.data().place&&!SF.align)SF.place[d.id.replace(/^./,c=>c.toUpperCase())]=d.data().place});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
+    DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
+  if(!$('#sfmap')||DEVVIEW!=='sewer')return;
+  if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
+    Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(SF.map);
+    SF.map.createPane('sfzone');SF.map.getPane('sfzone').style.opacity='.22';SF.map.getPane('sfzone').style.zIndex=350;SF.zr=Lf.canvas({pane:'sfzone'});
+    SF.zone=Lf.layerGroup().addTo(SF.map);SF.pl=Lf.layerGroup().addTo(SF.map);SF.lines=Lf.layerGroup().addTo(SF.map);
+    SF.map.on('zoomend',sfZone);SF.map.on('moveend',sfLoadParcels);
+    const L=sfLines('Alexandria');if(L.length)SF.map.fitBounds(Lf.latLngBounds(L.flat()).pad(.1))}
+  const d=SF.data.Alexandria;$('#sfsrc').textContent=d?`Sewer lines: ${d.source} ${d.inset_missing}. Map tiles: OpenStreetMap.`:'';
+  sfLinesDraw();setTimeout(()=>SF.map&&SF.map.invalidateSize(),0);
+  if(window.LG_HUB&&!SF.counts){try{SF.counts=await LG_HUB.parcelCounts()}catch(e){SF.counts=[];SF.err=e.message}}
+  sfParcelNote();sfLoadParcels();sfProsList();
+}
+function sfParcelNote(){const el=$('#sfParcelNote');if(!el)return;const me=(window.LG_HUB&&LG_HUB.me)||{};
+  const c=(SF.counts||[]).find(x=>x.county==='DeKalb');
+  el.innerHTML=!window.LG_HUB?'Parcels load in the hub version of the app.':c?`${Number(c.n).toLocaleString()} DeKalb parcels loaded ${shortD(String(c.loaded_at).slice(0,10))}. Zoom in to see them.${me.admin?' <a href="parcels.html">Reload</a>':''}`:
+    `DeKalb parcels aren't loaded yet. ${me.admin?'<a href="parcels.html"><b>Load them</b></a> from the state\'s parcel download.':'Ask a hub admin to load them.'}`}
+function sfLinesDraw(){if(!SF.map)return;const Lf=window.L;SF.lines.clearLayers();
+  for(const t in SF.data){const d=SF.data[t],pl=SF.place[t];if(!pl)continue;
+    sfLines(t).forEach(l=>Lf.polyline(l,{color:'#7B3FA0',weight:3,opacity:.95,interactive:false}).addTo(SF.lines));
+    for(const [n,p] of Object.entries(d.points||{}))Lf.circleMarker(sfToLL(pl,p[0],p[1]),{radius:6,color:'#fff',weight:2,fillColor:'#7B3FA0',fillOpacity:1}).bindTooltip(t+' '+n.toLowerCase(),{direction:'top'}).addTo(SF.lines)}
+  sfZone()}
+function sfZone(){if(!SF.map||!SF.zone)return;SF.zone.clearLayers();if(!SFCFG.ft)return;
+  const c=SF.map.getCenter(),mpp=156543.03*Math.cos(c.lat*Math.PI/180)/Math.pow(2,SF.map.getZoom()),w=Math.max(2,2*SFCFG.ft/3.28084/mpp);
+  for(const t in SF.data)sfLines(t).forEach(l=>window.L.polyline(l,{color:'#7B3FA0',weight:w,opacity:1,lineCap:'round',lineJoin:'round',interactive:false,pane:'sfzone',renderer:SF.zr}).addTo(SF.zone))}
+let SFT=0;
+async function sfLoadParcels(){if(!SF.map||!window.LG_HUB)return;const z=SF.map.getZoom(),my=++SFT;
+  if(z<14){$('#sfcount').textContent='Zoom in to see parcels.';sfDraw();return}
+  const bb=SF.map.getBounds().pad(.2);
+  try{SF.loading=true;$('#sfcount').textContent='Loading parcels…';
+    const rows=await LG_HUB.parcelsIn(bb.getWest(),bb.getSouth(),bb.getEast(),bb.getNorth(),4000);if(my!==SFT)return;
+    for(const r of rows){const k=r.county+'|'+r.id;if(!SF.P.has(k)){let a=1e9,b=1e9,c=-1e9,d=-1e9;const polys=r.geom.type==='Polygon'?[r.geom.coordinates]:r.geom.coordinates;
+      for(const p of polys)for(const q of p)for(const [x,y] of q){if(x<a)a=x;if(y<b)b=y;if(x>c)c=x;if(y>d)d=y}
+      SF.P.set(k,{...r,k,minx:a,miny:b,maxx:c,maxy:d,d:null})}}
+    if(SF.P.size>20000){const keep=new Set(rows.map(r=>r.county+'|'+r.id));for(const k of SF.P.keys())if(!keep.has(k))SF.P.delete(k)}
+  }catch(e){if(my===SFT)$('#sfcount').textContent='Parcels didn\'t load: '+e.message}finally{SF.loading=false}
+  sfScore();sfDraw()}
+function sfScore(){const segs=sfSegs();const buf=Math.max(SFCFG.ft,2000)/3.28084;
+  // skip parcels nowhere near any line (cheap box test, then the exact distance)
+  let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const t in SF.data)for(const l of sfLines(t))for(const [y,x] of l){if(x<a)a=x;if(y<b)b=y;if(x>c)c=x;if(y>d)d=y}
+  const dx=buf/mLng(36.08),dy=buf/M_LAT;
+  for(const x of SF.P.values()){x.d=(x.maxx<a-dx||x.minx>c+dx||x.maxy<b-dy||x.miny>d+dy)?null:sfDist(x,segs);if(x.d!=null&&x.d>2000)x.d=null}}
+function sfDraw(){if(!SF.map||!SF.pl)return;const Lf=window.L;SF.pl.clearLayers();const z=SF.map.getZoom();
+  const ms=new Set(sfMatches().map(x=>x.k));
+  if(z>=14)for(const x of SF.P.values()){const m=ms.has(x.k),pk=SF.pros[prosKey(x)];if(SFCFG.only&&!m&&!pk&&SF.sel!==x)continue;
+    const ly=Lf.geoJSON(x.geom,{style:{color:SF.sel===x?'#1D2733':pk?'#2E7D4F':m?'#B8860B':'#8a8f98',weight:SF.sel===x?3:m||pk?1.5:.7,fillColor:pk?'#2E7D4F':m?'#F5B700':'#8a8f98',fillOpacity:SF.sel===x?.45:m||pk?.32:.04}});
+    ly.on('click',()=>sfSelect(x));ly.addTo(SF.pl)}
+  const n=ms.size;if(!SF.loading)$('#sfcount').textContent=z<14?'Zoom in to see parcels.':SF.P.size?`${n} parcel${n===1?'':'s'} in view of ${SFCFG.minac}+ acres within ${SFCFG.ft} ft of sewer`:'No parcels loaded for this area yet.';
+  sfList()}
+function sfList(){const el=$('#sfList');if(!el)return;const M=sfMatches().slice(0,200);
+  el.innerHTML=M.length?`<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Owner</th><th>Property</th><th class="num">Acres</th><th class="num">To sewer</th><th>Mailing address</th><th></th></tr></thead><tbody>${M.map(x=>{const i=parcelInfo(x),pk=SF.pros[prosKey(x)];
+    return `<tr data-sfrow="${esc(x.k)}" tabindex="0" style="cursor:pointer"${SF.sel===x?' class="on"':''}><td><b>${esc(i.owner||'—')}</b></td><td>${esc(i.site||i.pid)}</td><td class="num">${x.acres?(+x.acres).toFixed(1):'—'}</td><td class="num">${x.d===0?'on it':Math.round(x.d)+' ft'}</td><td>${esc(i.mail||'—')}</td><td>${pk?'<span class="pill pass">Prospect</span>':''}</td></tr>`}).join('')}</tbody></table></div>`:''}
+function sfSelect(x){SF.sel=x;sfDraw();const i=parcelInfo(x),c=sfCenter(x),k=prosKey(x),pk=SF.pros[k];
+  const rows=Object.entries(x.props||{}).filter(([k,v])=>v!==''&&v!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+  window.L.popup({maxWidth:340,minWidth:260,autoPanPadding:[20,20]}).setLatLng(c).setContent(`<div class="sfpop">
+    <b style="font-size:15px">${esc(i.owner||'Owner not in the file')}</b>
+    <div>${esc(i.site||'No street address in the tax file')}</div>
+    <div class="dim">Parcel ${esc(i.pid)} · ${x.acres?(+x.acres).toFixed(2)+' ac':'acres unknown'} · ${x.d==null?'not near a traced sewer line':x.d===0?'a sewer line crosses it':Math.round(x.d)+' ft to the nearest sewer line'}${i.val?' · appraised '+money(+String(i.val).replace(/[^0-9.]/g,'')):''}</div>
+    <div style="margin-top:6px"><b>Mailing address</b><br>${esc(i.mail||'Not in the file')}</div>
+    <div class="dim" style="margin-top:6px">Phone and email aren't in public tax records. They need a skip-trace service, and calls and texts must follow do-not-call rules.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;align-items:center"><button type="button" class="btn" style="min-height:34px;font-size:14px" id="sfPro">${pk?'✓ Prospect':'Save as a prospect'}</button>
+      <a href="https://www.google.com/maps/search/?api=1&query=${c[0].toFixed(6)},${c[1].toFixed(6)}" target="_blank" rel="noopener">Google Maps ↗</a></div>
+    ${pk?`<label style="display:grid;gap:4px;margin-top:8px;font-size:13px">Status<select id="sfProS">${['To contact','Letter sent','Talking','Not interested','Under contract'].map(s=>`<option${pk.status===s?' selected':''}>${s}</option>`).join('')}</select></label><label style="display:grid;gap:4px;margin-top:6px;font-size:13px">Notes<textarea id="sfProN" rows="2">${esc(pk.notes||'')}</textarea></label>`:''}
+    <details style="margin-top:8px"><summary>Everything in the tax record</summary><table class="sfprops">${rows}</table></details></div>`).openOn(SF.map);
+  setTimeout(()=>{const b=document.getElementById('sfPro');if(b)b.onclick=async()=>{if(!DB){toast("Prospects can't be saved in this view.");return}
+      if(pk){if(!confirm('Remove this parcel from your prospects?'))return;try{await DB.doc('prospects/'+k).delete()}catch(e){toast("That didn't save. Try again.")}return}
+      try{await DB.doc('prospects/'+k).set({pkey:x.k,county:x.county,id:x.id,owner:i.owner,mail:i.mail,site:i.site,pid:i.pid,acres:x.acres,ft:x.d==null?null:Math.round(x.d),ll:c,status:'To contact',notes:'',by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',added:new Date().toISOString()});toast('Saved as a prospect')}catch(e){toast("That didn't save. Try again.")}};
+    const s=document.getElementById('sfProS'),n=document.getElementById('sfProN');
+    if(s)s.onchange=()=>DB.doc('prospects/'+k).update({status:s.value}).catch(()=>toast("That didn't save."));
+    if(n)n.onchange=()=>DB.doc('prospects/'+k).update({notes:n.value}).catch(()=>toast("That didn't save."))},0)}
+function sfProsList(){const el=$('#sfPros');if(!el)return;const P=Object.entries(SF.pros).sort((a,b)=>(b[1].acres||0)-(a[1].acres||0));
+  $('#sfProsN').textContent=P.length||'';
+  el.innerHTML=P.length?P.map(([k,p])=>`<button type="button" class="sftown" data-sfpros="${esc(k)}"><b>${esc(p.owner||p.pid)}</b><small>${p.acres?(+p.acres).toFixed(1)+' ac · ':''}${esc(p.status||'To contact')}</small></button>`).join(''):'<div class="note">Click a parcel, then Save as a prospect.</div>'}
+// Line up: drag the two purple handles until the lines sit on the streets. Saved for everyone.
+function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();const t='Alexandria',d=SF.data[t];if(!d)return;const Lf=window.L,start={...SF.place[t]};
+  const B=d.points['Pump station']||d.lines[0][0];
+  const ic=s=>Lf.divIcon({className:'sfh',html:`<span>${s}</span>`,iconSize:[30,30],iconAnchor:[15,15]});
+  const a=Lf.marker([SF.place[t].lat,SF.place[t].lng],{draggable:true,icon:ic('✥'),title:'Drag to move the lines',zIndexOffset:1000}).addTo(SF.map);
+  const b=Lf.marker(sfToLL(SF.place[t],B[0],B[1]),{draggable:true,icon:ic('⟳'),title:'Drag to turn and size the lines',zIndexOffset:1000}).addTo(SF.map);
+  SF.align={a,b,start};
+  const upd=()=>{sfLinesDraw()};
+  a.on('drag',()=>{const ll=a.getLatLng();SF.place[t]={...SF.place[t],lat:ll.lat,lng:ll.lng};b.setLatLng(sfToLL(SF.place[t],B[0],B[1]));upd()});
+  b.on('drag',()=>{const ll=b.getLatLng();SF.place[t]=sfPlaceFrom(SF.place[t],B,[ll.lat,ll.lng]);upd()});
+  const bar=$('#sfAlignBar');bar.hidden=false;bar.innerHTML=`<span>Drag <b>✥</b> (downtown, W Main at Church St) to move the lines and <b>⟳</b> (the pump station by Hall Rd) to turn and size them, until they sit on the streets.</span><span style="display:flex;gap:8px"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Save</button></span>`;
+  const end=()=>{a.remove();b.remove();SF.align=null;bar.hidden=true;sfLinesDraw();sfScore();sfDraw()};
+  $('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
+  $('#sfAlSave').onclick=async()=>{const pl=SF.place[t];end();if(!DB){toast("This can't be saved in this view.");return}
+    try{await DB.doc('sewer/alexandria').set({place:pl,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}}
 // Comps overview for the lot's area, from Sandi's weekly RealTracs workbook (Comps - Land + Doublewide).
 // ---------- Offers: saved to this page's shared store, so Allen and James both see them, and Claude reads them ----------
 let OFFERS={},DB=null;
