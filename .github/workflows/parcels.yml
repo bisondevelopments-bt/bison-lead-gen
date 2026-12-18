@@ -45,3 +45,11 @@ jobs:
           IFS=',' read -ra C <<< "$COUNTIES"
           args=(); for c in "${C[@]}"; do c=$(echo "$c" | xargs); [ -n "$c" ] && args+=("$c"); done
           python scripts/load_parcels.py "${args[@]}"
+      - name: Database size after loading
+        if: always()
+        run: |
+          ref=$(echo "$SUPABASE_URL" | sed -E 's#https://([a-z0-9]+)\.supabase\.co.*#\1#')
+          q="select pg_size_pretty(pg_database_size(current_database())) as db, pg_size_pretty(pg_total_relation_size('public.lg_parcels')) as parcels, (select count(*) from public.lg_parcels) as n"
+          jq -n --arg q "$q" '{query:$q}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$ref/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @-
+          echo
