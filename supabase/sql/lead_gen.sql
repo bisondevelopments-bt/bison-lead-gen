@@ -1,3 +1,4 @@
+-- needs-hub-version: 2026121801   (crew and sales_rep roles, hub_log_action; deploy waits for the Job Tracker to deliver it)
 -- Bison Lead Gen: database setup.
 -- Safe to run again: every statement checks before it creates or replaces.
 -- Everything is prefixed "lg" so it never touches the Job Tracker (jt_) or BuildTrack tables.
@@ -79,18 +80,7 @@ create table if not exists public.lg_price_history (
 );
 create index if not exists lg_price_history_lead_idx on public.lg_price_history (lead_id, at desc);
 
--- Who did what in Lead Gen: marks, contracts, developments added.
--- Dec 18: no longer written. These now go to the hub's activity_log (app 'lot-pipeline', tbl 'lg_leads');
--- earlier rows are copied there below. The table stays only as a backup and can be dropped later.
-create table if not exists public.lg_activity (
-  id       bigint generated always as identity primary key,
-  lead_id  text        not null,
-  action   text        not null,
-  detail   jsonb       not null default '{}'::jsonb,
-  by_user  uuid        default auth.uid(),
-  at       timestamptz not null default now()
-);
-create index if not exists lg_activity_lead_idx on public.lg_activity (lead_id, at desc);
+-- Who did what in Lead Gen (marks, contracts, developments added) is in the hub's activity_log (app 'lot-pipeline').
 
 create table if not exists public.lg_meta (
   id          text        primary key,
@@ -166,7 +156,7 @@ end $$;
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['lg_leads', 'lg_price_history', 'lg_activity', 'lg_meta'] loop
+  foreach t in array array['lg_leads', 'lg_price_history', 'lg_meta'] loop
     execute format('alter table public.%I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on public.%I', p.policyname, t);
@@ -471,15 +461,25 @@ create policy lg_files_delete on storage.objects for delete to authenticated usi
 
 
 -------------------------------------------------------------------------------
--- Dec 18: copy the Lot Pipeline's earlier history into the hub's one activity log (safe to run again).
+-- Dec 18: the old lg_activity table. Its history is copied into the hub's activity_log (safe to run again),
+-- checked, and then the table is removed. Nothing writes to it any more.
 -------------------------------------------------------------------------------
 do $$
+declare missing bigint;
 begin
-  if to_regclass('public.activity_log') is null then return; end if;
-  insert into public.activity_log (at, actor, actor_name, app, tbl, row_id, action, detail)
-  select a.at, a.by_user, (select name from public.people p where p.auth_user_id = a.by_user limit 1),
-         'lot-pipeline', 'lg_leads', a.lead_id, a.action, a.detail
-    from public.lg_activity a
-   where not exists (select 1 from public.activity_log l
-                      where l.app = 'lot-pipeline' and l.tbl = 'lg_leads' and l.row_id = a.lead_id and l.action = a.action and l.at = a.at);
+  if to_regclass('public.lg_activity') is null or to_regclass('public.activity_log') is null then return; end if;
+  execute $q$
+    insert into public.activity_log (at, actor, actor_name, app, tbl, row_id, action, detail)
+    select a.at, a.by_user, (select name from public.people p where p.auth_user_id = a.by_user limit 1),
+           'lot-pipeline', 'lg_leads', a.lead_id, a.action, a.detail
+      from public.lg_activity a
+     where not exists (select 1 from public.activity_log l
+                        where l.app = 'lot-pipeline' and l.tbl = 'lg_leads' and l.row_id = a.lead_id and l.action = a.action and l.at = a.at)$q$;
+  execute $q$
+    select count(*) from public.lg_activity a
+     where not exists (select 1 from public.activity_log l
+                        where l.app = 'lot-pipeline' and l.tbl = 'lg_leads' and l.row_id = a.lead_id and l.action = a.action and l.at = a.at)$q$
+    into missing;
+  if missing > 0 then raise exception 'lg_activity: % rows are not in activity_log yet; not removing it', missing; end if;
+  drop table public.lg_activity;
 end $$;
