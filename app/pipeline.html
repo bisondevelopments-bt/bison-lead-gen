@@ -411,7 +411,7 @@ td.need{white-space:nowrap;width:1%}
 .sftown small{font-size:12px;color:var(--muted)}.sftown.todo{opacity:.75;border-style:dashed}
 .sfin{display:flex;align-items:center;gap:6px;font-size:14px;flex-wrap:wrap}.sfin input{width:76px;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:var(--panel);color:inherit}
 .sfchk{display:flex;align-items:center;gap:8px;font-size:14px}
-.sfalign{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--yellow-soft,#FFF6D6);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:14px}
+.sfalign{display:block;gap:10px;flex-wrap:wrap;background:var(--yellow-soft,#FFF6D6);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:14px}
 .sfalign .btn{min-height:36px;padding:4px 14px}
 .sfh span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#7B3FA0;color:#fff;font-size:17px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab}
 .sfpop{font-size:13px;line-height:1.4;display:grid;gap:2px;color:#1D2733}.sfpop .dim{color:#5C6975}.sfpop select,.sfpop textarea{font:inherit;border:1px solid #C9D0D6;border-radius:5px;padding:4px 6px}
@@ -419,6 +419,8 @@ td.need{white-space:nowrap;width:1%}
 #sfmap{position:absolute;inset:0;background:var(--panel)}
 @media(max-width:860px){.sfwrap{grid-template-columns:minmax(0,1fr)}.sfmain{order:-1}}
 .sfalign[hidden]{display:none}
+.sfalt{display:grid;gap:2px}.sfalc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.sfnud{display:inline-flex;gap:3px}.sfnud button{width:32px;height:32px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:6px;cursor:pointer;font-size:15px}.sfnud button:hover{border-color:var(--ink)}.sfaligning,.sfaligning .leaflet-interactive{cursor:crosshair!important}.sfpin span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}.sfpin.from span{background:#7B3FA0}.sfpin.to span{background:#E53935}
+
 .sflbar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;padding:12px 16px}.sflbar label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}.sflbar span{display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:400}.sflbar input,.sflbar select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel);color:var(--ink)}.sflbar input{width:80px}.sflbar .sflctl{flex-basis:100%;font-size:14px}.sflbar .sflctl input[type=checkbox]{width:auto}.sflbar .sfin select{padding:3px 6px}
 
 .mapwrap{position:relative;isolation:isolate;z-index:0;height:max(440px,calc(100vh - 230px));border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
@@ -1048,23 +1050,58 @@ document.addEventListener('click',e=>{const bz=e.target.closest('[data-sfbase]')
   const v=e.target.closest('[data-sfview]');if(v&&SFMODE){SF.view=v.dataset.sfview;renderSewer();return}
   const r=e.target.closest('[data-sflrow]');if(r&&SF.L){const x=SF.L[+r.dataset.sflrow];if(!x)return;SF.focus={k:x.county+'|'+x.id,ll:[x.cy,x.cx]};SF.view='map';renderSewer()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const r=e.target.closest&&e.target.closest('[data-sflrow]');if(r)r.click()});
-// Line up: drag the two purple handles until the lines sit on the streets. Saved for everyone.
+// Line up: pin points (tap a spot on the purple lines, then tap where it really is) or nudge with the buttons. Saved for everyone.
+// The placement is a similarity map from photo pixels to the ground: w = a*z + b in meters, z = (x-x0, y0-y) as a complex number.
+const cx={mul:(p,q)=>[p[0]*q[0]-p[1]*q[1],p[0]*q[1]+p[1]*q[0]],div:(p,q)=>{const d=q[0]*q[0]+q[1]*q[1];return[(p[0]*q[0]+p[1]*q[1])/d,(p[1]*q[0]-p[0]*q[1])/d]},sub:(p,q)=>[p[0]-q[0],p[1]-q[1]],add:(p,q)=>[p[0]+q[0],p[1]+q[1]]};
+const sfA=pl=>{const t=(pl.rot||0)*Math.PI/180;return[pl.mpp*Math.cos(t),-pl.mpp*Math.sin(t)]};
+const sfFromA=(pl,a,b)=>({...pl,mpp:Math.hypot(a[0],a[1]),rot:-Math.atan2(a[1],a[0])*180/Math.PI,lat:pl.lat+b[1]/M_LAT,lng:pl.lng+b[0]/mLng(pl.lat)});
+const sfW=(pl,ll)=>[(ll[1]-pl.lng)*mLng(pl.lat),(ll[0]-pl.lat)*M_LAT];
+function sfToPx(pl,ll){const z=cx.div(sfW(pl,ll),sfA(pl));return[pl.px[0]+z[0],pl.px[1]-z[1]]}
+function sfFit(pl,pins){if(!pins.length)return pl;
+  const Z=pins.map(p=>[p.p[0]-pl.px[0],pl.px[1]-p.p[1]]),W=pins.map(p=>sfW(pl,p.t));
+  if(pins.length===1){const a=sfA(pl);return sfFromA(pl,a,cx.sub(W[0],cx.mul(a,Z[0])))}
+  const zm=Z.reduce((s,z)=>cx.add(s,z),[0,0]).map(v=>v/Z.length),wm=W.reduce((s,w)=>cx.add(s,w),[0,0]).map(v=>v/W.length);
+  let num=[0,0],den=0;Z.forEach((z,i)=>{const dz=cx.sub(z,zm),dw=cx.sub(W[i],wm);num=cx.add(num,cx.mul(dw,[dz[0],-dz[1]]));den+=dz[0]*dz[0]+dz[1]*dz[1]});
+  const a=den?cx.div(num,[den,0]):sfA(pl);return sfFromA(pl,a,cx.sub(wm,cx.mul(a,zm)))}
+function sfNudge(pl,kind,amt){const c=SF.map.getCenter(),cw=sfW(pl,[c.lat,c.lng]),a=sfA(pl);
+  if(kind==='move'){const m=amt.map(v=>v/3.28084);return sfFromA(pl,a,m)}
+  const r=kind==='turn'?[Math.cos(-amt*Math.PI/180),Math.sin(-amt*Math.PI/180)]:[amt,0];
+  return sfFromA(pl,cx.mul(r,a),cx.sub(cw,cx.mul(r,cw)))}
 function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const c=SF.map.getCenter();let t=null,bd=1e9;for(const n in SF.data){const pl=SF.place[n];if(!pl)continue;const dd=Math.hypot(pl.lat-c.lat,(pl.lng-c.lng)*.8);if(dd<bd){bd=dd;t=n}}
-  const d=t&&SF.data[t];if(!d)return;const Lf=window.L,start={...SF.place[t]};
-  const B=d.align_b||(d.points&&Object.values(d.points)[0])||(d.lines[0]||d.areas[0])[0];const AN=d.align_names||['the town center','the far handle'];
-  const ic=s=>Lf.divIcon({className:'sfh',html:`<span>${s}</span>`,iconSize:[30,30],iconAnchor:[15,15]});
-  const a=Lf.marker([SF.place[t].lat,SF.place[t].lng],{draggable:true,icon:ic('✥'),title:'Drag to move the lines',zIndexOffset:1000}).addTo(SF.map);
-  const b=Lf.marker(sfToLL(SF.place[t],B[0],B[1]),{draggable:true,icon:ic('⟳'),title:'Drag to turn and size the lines',zIndexOffset:1000}).addTo(SF.map);
-  SF.align={a,b,start};
-  const upd=()=>{sfLinesDraw()};
-  a.on('drag',()=>{const ll=a.getLatLng();SF.place[t]={...SF.place[t],lat:ll.lat,lng:ll.lng};b.setLatLng(sfToLL(SF.place[t],B[0],B[1]));upd()});
-  b.on('drag',()=>{const ll=b.getLatLng();SF.place[t]=sfPlaceFrom(SF.place[t],B,[ll.lat,ll.lng]);upd()});
-  const bar=$('#sfAlignBar');bar.hidden=false;bar.innerHTML=`<span><b>${esc(t)}:</b> drag <b>✥</b> (${esc(AN[0])}) to move the lines and <b>⟳</b> (${esc(AN[1])}) to turn and size them, until they sit on the streets. Zoom to the town you want first.</span><span style="display:flex;gap:8px"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Save</button></span>`;
-  const end=()=>{a.remove();b.remove();SF.align=null;bar.hidden=true;sfLinesDraw();sfScore();sfDraw()};
-  $('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
-  $('#sfAlSave').onclick=async()=>{const pl=SF.place[t];end();if(!DB){toast("This can't be saved in this view.");return}
-    try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}}
+  const d=t&&SF.data[t];if(!d)return;const Lf=window.L,start={...SF.place[t]},base={...SF.place[t]};
+  const A={t,start,pins:[],step:null,from:null,marks:Lf.layerGroup().addTo(SF.map),hist:[]};SF.align=A;
+  SF.map.getContainer().classList.add('sfaligning');
+  const ft=()=>Math.max(5,Math.round(156543*Math.cos(c.lat*Math.PI/180)/Math.pow(2,SF.map.getZoom())*3.28084*25/5)*5);
+  const bar=$('#sfAlignBar');bar.hidden=false;
+  const pinIc=(n,cls)=>Lf.divIcon({className:'sfpin '+cls,html:`<span>${n}</span>`,iconSize:[24,24],iconAnchor:[12,12]});
+  const redraw=()=>{A.marks.clearLayers();A.pins.forEach((p,i)=>{const from=sfToLL(SF.place[t],p.p[0],p.p[1]);
+      Lf.marker(p.t,{icon:pinIc(i+1,'to'),interactive:false}).addTo(A.marks);Lf.polyline([from,p.t],{color:'#E53935',weight:2,dashArray:'4 4',interactive:false}).addTo(A.marks)});
+    if(A.from)Lf.marker(sfToLL(SF.place[t],A.from[0],A.from[1]),{icon:pinIc(A.pins.length+1,'from'),interactive:false}).addTo(A.marks);
+    sfLinesDraw();paint()};
+  const set=pl=>{A.hist.push(SF.place[t]);SF.place[t]=pl;redraw()};
+  const paint=()=>{const n=A.pins.length,msg=A.step==='from'?'<b>Tap a spot on the purple lines</b> you can recognize, like where a line turns at a street corner.':A.step==='to'?'<b>Now tap where that spot really is</b> on the map (use Aerial if it helps).':
+      n===0?'Easiest way: add 2 or 3 pins far apart. Each pin says "this spot on the lines belongs here", and the lines snap into place.':n===1?'1 pin: the lines moved. Add a 2nd pin far from the first to fix the turn and size too.':`${n} pins: the lines are fitted to all of them. Add more to fine-tune, or save.`;
+    bar.innerHTML=`<div class="sfalt"><b>Lining up ${esc(t)}</b><span>${msg}</span></div>
+     <div class="sfalc"><button type="button" class="btn primary" id="sfPin">${A.step?'Cancel this pin':'＋ Add a pin'}</button>
+      <span class="sfnud" role="group" aria-label="Nudge"><button type="button" data-nud="move,0,1" title="Move up">↑</button><button type="button" data-nud="move,0,-1" title="Move down">↓</button><button type="button" data-nud="move,-1,0" title="Move left">←</button><button type="button" data-nud="move,1,0" title="Move right">→</button>
+      <button type="button" data-nud="turn,-1" title="Turn left">⟲</button><button type="button" data-nud="turn,1" title="Turn right">⟳</button><button type="button" data-nud="size,0.98" title="Smaller">−</button><button type="button" data-nud="size,1.02" title="Bigger">＋</button></span>
+      <button type="button" class="lnk" id="sfUndo"${A.hist.length?'':' disabled'}>Undo</button><button type="button" class="lnk" id="sfReset">Start over</button>
+      <span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Save</button></span></div>`;
+    $('#sfPin').onclick=()=>{if(A.step){A.step=null;A.from=null}else A.step='from';redraw()};
+    bar.querySelectorAll('[data-nud]').forEach(b=>b.onclick=()=>{const [k,x,y]=b.dataset.nud.split(',');const pl=SF.place[t];
+      if(k==='move'){const f=ft();set(sfNudge(pl,'move',[+x*f,+y*f]))}else if(k==='turn')set(sfNudge(pl,'turn',+x));else set(sfNudge(pl,'size',+x));A.pins=[]});
+    $('#sfUndo').onclick=()=>{if(!A.hist.length)return;SF.place[t]=A.hist.pop();if(A.pins.length)A.pins.pop();redraw()};
+    $('#sfReset').onclick=()=>{A.hist.push(SF.place[t]);SF.place[t]={...(SF.data[t].place||base)};A.pins=[];A.step=null;A.from=null;redraw()};
+    $('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
+    $('#sfAlSave').onclick=async()=>{const pl=SF.place[t];end();if(!DB){toast("This can't be saved in this view.");return}
+      try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
+  const onClick=e=>{if(!A.step)return;const ll=[e.latlng.lat,e.latlng.lng];
+    if(A.step==='from'){A.from=sfToPx(SF.place[t],ll);A.step='to';redraw();return}
+    A.pins.push({p:A.from,t:ll});A.from=null;A.step=null;set(sfFit(SF.place[t],A.pins))};
+  A.onClick=onClick;SF.map.on('click',onClick);
+  const end=()=>{SF.map.off('click',A.onClick);A.marks.remove();SF.map.getContainer().classList.remove('sfaligning');SF.align=null;bar.hidden=true;sfLinesDraw();sfScore();sfDraw()};
+  redraw()}
 // Comps overview for the lot's area, from Sandi's weekly RealTracs workbook (Comps - Land + Doublewide).
 // ---------- Offers: saved to this page's shared store, so Allen and James both see them, and Claude reads them ----------
 let OFFERS={},DB=null;
