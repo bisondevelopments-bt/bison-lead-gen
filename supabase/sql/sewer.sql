@@ -21,6 +21,8 @@ alter table public.lg_parcels add column if not exists skip text;
 alter table public.lg_parcels add column if not exists sewer_d double precision[];  -- feet to the 5 nearest on-sewer parcels
 alter table public.lg_parcels add column if not exists cx double precision;
 alter table public.lg_parcels add column if not exists cy double precision;
+-- Lets the town list count on-sewer parcels quickly.
+create index if not exists lg_parcels_onsewer on public.lg_parcels (minx, maxx, miny, maxy) where sewer_ft = 0;
 create index if not exists lg_parcels_county_loaded on public.lg_parcels (county, loaded_at);
 drop index if exists public.lg_parcels_prospect;
 create index if not exists lg_parcels_prospect2 on public.lg_parcels (county, acres);

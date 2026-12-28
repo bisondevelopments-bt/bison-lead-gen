@@ -404,6 +404,7 @@ td.need{white-space:nowrap;width:1%}
 .sfwrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
 .sfside{display:grid;gap:6px;align-content:start;padding:14px;color:var(--ink)}
 .sfside .dsec{margin:0}
+.sftrow{display:flex;align-items:stretch;gap:4px;margin-bottom:6px}.sftrow .sftown{flex:1;min-width:0;margin:0}.sftx{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:6px;width:30px;cursor:pointer;font-size:13px}.sftx:hover{color:var(--red,#c0392b);border-color:currentColor}.sfhid{margin-top:8px;font-size:13px}.sfhid summary{cursor:pointer;color:var(--muted);font-weight:600}.sfhid .sftrow{align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid var(--line);margin:0}.sfhn{display:grid}.sfhn small{color:var(--muted);font-size:12px}
 .sfctys{display:flex;flex-wrap:wrap;gap:6px}.sfchip{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:13px;border-radius:14px;padding:4px 10px;cursor:pointer}.sfchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .sfcty,.sftown{display:grid;gap:1px;text-align:left;border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;border-radius:6px;padding:8px 10px;cursor:pointer}
 .sfcty{display:flex;justify-content:space-between;align-items:center;font-weight:700}.sfcty.on{border-color:var(--ink)}
@@ -897,7 +898,7 @@ async function sfInit(){
   let Lf;try{Lf=await loadLeaflet()}catch(e){$('#sfcount').textContent='The map couldn\'t load. Check your connection and try again.';return}
   try{await Promise.all(Object.entries(SFTRACED).filter(([n])=>!SF.data[n]).map(([n,f])=>fetch('data/sewer/'+f+'.json').then(r=>r.json()).then(d=>{SF.data[n]=d;SF.place[n]=SF.place[n]||d.place})))}catch(e){}
   if(DB&&!SF.sub){SF.sub=1;
-    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn)SF.place[tn]=d.data().place}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
+    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn)SF.place[tn]=d.data().place}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
     DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
   if(!$('#sfmap')||!SFMODE)return;
   if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
@@ -914,7 +915,7 @@ async function sfInit(){
   if(window.LG_HUB&&!SF.counts){try{SF.counts=await LG_HUB.parcelCounts()}catch(e){SF.counts=[];SF.err=e.message}}
   sfParcelNote();sfLoadParcels();sfProsList();
 }
-let SFSEW={};
+let SFSEW={},SFHIDE={};
 async function sfTownsDraw(){const cb=$('#sfCtys'),tb=$('#sfTowns');if(!cb||!tb)return;
   const loaded=new Set((SF.counts||[]).map(x=>x.county)),L=SFCOUNTIES.filter(c=>!SF.counts||!SF.counts.length||loaded.has(c));
   if(!L.includes(SFCFG.mcty))SFCFG.mcty=L[0]||'DeKalb';
@@ -923,12 +924,22 @@ async function sfTownsDraw(){const cb=$('#sfCtys'),tb=$('#sfTowns');if(!cb||!tb)
   const cty=GEO.counties.find(c=>c.n===SFCFG.mcty);if(!cty){tb.innerHTML='';return}
   const inPoly=(lat,lng)=>cty.g.some(poly=>{const r=poly[0];let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if((yi>lat)!==(yj>lat)&&lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins});
   const T=[...GEO.towns.filter(t=>inPoly(t[1],t[2])),...(SFXTOWNS[SFCFG.mcty]||[])].map(t=>({n:t[0],ll:[t[1],t[2]]}));
-  const draw=()=>{tb.innerHTML=T.length?T.map(t=>{const n=SFSEW[t.n],tr=SFTRACED[t.n];
-      const sub=tr?(SF.data[t.n]&&SF.data[t.n].kind==='area'?'✓ Sewer area from the town map, plus tax records':'✓ Sewer lines traced, plus tax records'):n==null?'Checking the tax records…':n>0?`${n.toLocaleString()} parcels on public sewer (tax records)`:'No public sewer in the tax records';
-      return `<button type="button" class="sftown${n===0&&!tr?' todo':''}" data-sftown="${esc(t.n)}" data-ll="${t.ll.join(',')}"><b>${esc(t.n)}</b><small>${sub}</small></button>`}).join(''):'<div class="note">No towns listed for this county.</div>'};
+  // A town is hidden when the team removed it, or when the tax records show no public sewer near it (unless the team put it back).
+  const hid=t=>{const h=SFHIDE[t.n];if(h==='show'||SFTRACED[t.n])return false;return h==='hide'||SFSEW[t.n]===0};
+  const btn=t=>{const n=SFSEW[t.n],tr=SFTRACED[t.n];
+      const sub=tr?(SF.data[t.n]&&SF.data[t.n].kind==='area'?'✓ Sewer area from the town map, plus tax records':'✓ Sewer lines traced, plus tax records'):n==null?'Checking the tax records…':n==='err'?'Couldn\'t check the tax records':n>0?`${n.toLocaleString()} parcels on public sewer (tax records)`:'No public sewer in the tax records';
+      return `<div class="sftrow"><button type="button" class="sftown" data-sftown="${esc(t.n)}" data-ll="${t.ll.join(',')}"><b>${esc(t.n)}</b><small>${sub}</small></button>${tr?'':`<button type="button" class="sftx" data-sfhide="${esc(t.n)}" title="Remove ${esc(t.n)}: no sewer" aria-label="Remove ${esc(t.n)}">✕</button>`}</div>`};
+  const draw=()=>{const on=T.filter(t=>!hid(t)),off=T.filter(hid);
+    tb.innerHTML=(on.length?on.map(btn).join(''):'<div class="note">No towns with sewer listed for this county.</div>')+
+      (off.length?`<details class="sfhid"${SF.showHid?' open':''}><summary>Removed or no sewer (${off.length})</summary>${off.map(t=>`<div class="sftrow"><span class="sfhn"><b>${esc(t.n)}</b><small>${SFHIDE[t.n]==='hide'?'Removed by the team':SFSEW[t.n]===0?'No public sewer in the tax records':''}</small></span><button type="button" class="linkbtn" data-sfshow="${esc(t.n)}">Put back</button></div>`).join('')}</details>`:'')};
   draw();
-  const need=T.filter(t=>SFSEW[t.n]==null);
-  if(need.length&&window.LG_HUB){try{const r=await LG_HUB.sewerNear(need.map(t=>t.ll));r.forEach(x=>{const t=need[x.i-1];if(t)SFSEW[t.n]=Number(x.n)})}catch(e){}draw()}}
+  const need=T.filter(t=>SFSEW[t.n]===undefined&&!SFTRACED[t.n]);
+  if(need.length&&window.LG_HUB){need.forEach(t=>SFSEW[t.n]=null);try{const r=await LG_HUB.sewerNear(need.map(t=>t.ll));r.forEach(x=>{const t=need[x.i-1];if(t)SFSEW[t.n]=Number(x.n)})}catch(e){need.forEach(t=>{if(SFSEW[t.n]==null)SFSEW[t.n]='err'})}
+    need.forEach(t=>{if(SFSEW[t.n]==null)SFSEW[t.n]='err'});draw()}}
+async function sfSetHide(town,v){SFHIDE={...SFHIDE,[town]:v};sfTownsDraw();if(!DB)return;try{await DB.doc('sewer/towns').set({hide:SFHIDE,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()})}catch(e){toast("That didn't save. Try again.")}}
+document.addEventListener('click',e=>{const h=e.target.closest('[data-sfhide]');if(h){sfSetHide(h.dataset.sfhide,'hide');toast(h.dataset.sfhide+' removed. Put it back from the list below.');return}
+  const s=e.target.closest('[data-sfshow]');if(s){SF.showHid=true;sfSetHide(s.dataset.sfshow,'show')}});
+document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('sfhid'))SF.showHid=e.target.open},true);
 function sfParcelNote(){sfTownsDraw();const cn=$('#sfCtyNote');if(cn){const c=(SF.counts||[]).find(x=>x.county===SFCFG.mcty);cn.textContent=c?`${Number(c.n).toLocaleString()} parcels, tax records from ${shortD(String(c.loaded_at).slice(0,10))}`:''}const el=$('#sfParcelNote');if(!el)return;const me=(window.LG_HUB&&LG_HUB.me)||{};
   el.innerHTML=!window.LG_HUB?'Parcels load in the hub version of the app.':(SF.counts||[]).length?'Zoom in to see the tax lines.':
     `No county parcels are loaded yet. ${me.admin?'Run <b>Load county parcels</b> on GitHub, or ask Claude.':'Ask a hub admin to load them.'}`}
