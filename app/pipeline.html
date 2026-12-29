@@ -419,6 +419,8 @@ td.need{white-space:nowrap;width:1%}
 #sfmap{position:absolute;inset:0;background:var(--panel)}
 @media(max-width:860px){.sfwrap{grid-template-columns:minmax(0,1fr)}.sfmain{order:-1}}
 .sfalign[hidden]{display:none}
+.mapwrap.sffull{position:fixed!important;inset:0;z-index:2000;height:auto!important;border-radius:0;margin:0}.sfnoscroll{overflow:hidden}.sfedbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100% - 20px)}.sfedt{font-size:15px}.sfedlock{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:14px;border-radius:8px;padding:6px 10px;cursor:pointer}.sfedlock.on{background:#7B3FA0;color:#fff;border-color:#7B3FA0}.sfedend{display:flex;gap:6px}.mapwrap.sflocked .leaflet-container{cursor:move!important;touch-action:none}
+
 .sfalt{display:grid;gap:2px}.sfalc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.sfnud{display:inline-flex;gap:3px}.sfnud button{width:32px;height:32px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:6px;cursor:pointer;font-size:15px}.sfnud button:hover{border-color:var(--ink)}.sfaligning,.sfaligning .leaflet-interactive{cursor:crosshair!important}.sfpin span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}.sfpin.from span{background:#7B3FA0}.sfpin.to span{background:#E53935}
 
 .sflbar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;padding:12px 16px}.sflbar label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}.sflbar span{display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:400}.sflbar input,.sflbar select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel);color:var(--ink)}.sflbar input{width:80px}.sflbar .sflctl{flex-basis:100%;font-size:14px}.sflbar .sflctl input[type=checkbox]{width:auto}.sflbar .sfin select{padding:3px 6px}
@@ -878,7 +880,7 @@ function renderSewer(){
     </div>
     <div class="sfmain"><div class="mapbar"><span id="sfcount" class="dim">Loading the map…</span>
       <span class="lg"><span><i style="background:#7B3FA0"></i>Sewer line</span><span><i style="background:rgba(123,63,160,.25)"></i>Near sewer</span><span><i style="background:#F5B700"></i>Matches</span><span><i style="background:#fff;border:1.5px solid #1E8C3A;width:8px;height:8px"></i>Tax lines</span></span>
-      <div class="lmseg" role="group" aria-label="Map background" style="margin-left:auto"><button type="button" data-sfbase="street" class="${SFCFG.base!=='aerial'?'on':''}">Street</button><button type="button" data-sfbase="aerial" class="${SFCFG.base==='aerial'?'on':''}">Aerial</button></div><button type="button" class="lnk" id="sfAlign">Line up the sewer lines</button></div>
+      <div class="lmseg" role="group" aria-label="Map background" style="margin-left:auto"><button type="button" data-sfbase="street" class="${SFCFG.base!=='aerial'?'on':''}">Street</button><button type="button" data-sfbase="aerial" class="${SFCFG.base==='aerial'?'on':''}">Aerial</button></div><button type="button" class="lnk" id="sfAlign">Edit lines</button></div>
       <div id="sfAlignBar" class="sfalign" hidden></div>
       <div class="mapwrap"><div id="sfmap" role="region" aria-label="Sewer Finder map"></div></div>
       <p class="note" style="margin:6px 0 0" id="sfsrc"></p>
@@ -1067,41 +1069,44 @@ function sfNudge(pl,kind,amt){const c=SF.map.getCenter(),cw=sfW(pl,[c.lat,c.lng]
   if(kind==='move'){const m=amt.map(v=>v/3.28084);return sfFromA(pl,a,m)}
   const r=kind==='turn'?[Math.cos(-amt*Math.PI/180),Math.sin(-amt*Math.PI/180)]:[amt,0];
   return sfFromA(pl,cx.mul(r,a),cx.sub(cw,cx.mul(r,cw)))}
+// Edit lines: full-screen aerial map. Lock the map, then drag anywhere to slide the lines; turn and size with the buttons. Done saves for everyone.
 function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const c=SF.map.getCenter();let t=null,bd=1e9;for(const n in SF.data){const pl=SF.place[n];if(!pl)continue;const dd=Math.hypot(pl.lat-c.lat,(pl.lng-c.lng)*.8);if(dd<bd){bd=dd;t=n}}
-  const d=t&&SF.data[t];if(!d)return;const Lf=window.L,start={...SF.place[t]},base={...SF.place[t]};
-  const A={t,start,pins:[],step:null,from:null,marks:Lf.layerGroup().addTo(SF.map),hist:[]};SF.align=A;
-  SF.map.getContainer().classList.add('sfaligning');
-  const ft=()=>Math.max(5,Math.round(156543*Math.cos(c.lat*Math.PI/180)/Math.pow(2,SF.map.getZoom())*3.28084*25/5)*5);
-  const bar=$('#sfAlignBar');bar.hidden=false;
-  const pinIc=(n,cls)=>Lf.divIcon({className:'sfpin '+cls,html:`<span>${n}</span>`,iconSize:[24,24],iconAnchor:[12,12]});
-  const redraw=()=>{A.marks.clearLayers();A.pins.forEach((p,i)=>{const from=sfToLL(SF.place[t],p.p[0],p.p[1]);
-      Lf.marker(p.t,{icon:pinIc(i+1,'to'),interactive:false}).addTo(A.marks);Lf.polyline([from,p.t],{color:'#E53935',weight:2,dashArray:'4 4',interactive:false}).addTo(A.marks)});
-    if(A.from)Lf.marker(sfToLL(SF.place[t],A.from[0],A.from[1]),{icon:pinIc(A.pins.length+1,'from'),interactive:false}).addTo(A.marks);
-    sfLinesDraw();paint()};
-  const set=pl=>{A.hist.push(SF.place[t]);SF.place[t]=pl;redraw()};
-  const paint=()=>{const n=A.pins.length,msg=A.step==='from'?'<b>Tap a spot on the purple lines</b> you can recognize, like where a line turns at a street corner.':A.step==='to'?'<b>Now tap where that spot really is</b> on the map (use Aerial if it helps).':
-      n===0?'Easiest way: add 2 or 3 pins far apart. Each pin says "this spot on the lines belongs here", and the lines snap into place.':n===1?'1 pin: the lines moved. Add a 2nd pin far from the first to fix the turn and size too.':`${n} pins: the lines are fitted to all of them. Add more to fine-tune, or save.`;
-    bar.innerHTML=`<div class="sfalt"><b>Lining up ${esc(t)}</b><span>${msg}</span></div>
-     <div class="sfalc"><button type="button" class="btn primary" id="sfPin">${A.step?'Cancel this pin':'＋ Add a pin'}</button>
-      <span class="sfnud" role="group" aria-label="Nudge"><button type="button" data-nud="move,0,1" title="Move up">↑</button><button type="button" data-nud="move,0,-1" title="Move down">↓</button><button type="button" data-nud="move,-1,0" title="Move left">←</button><button type="button" data-nud="move,1,0" title="Move right">→</button>
-      <button type="button" data-nud="turn,-1" title="Turn left">⟲</button><button type="button" data-nud="turn,1" title="Turn right">⟳</button><button type="button" data-nud="size,0.98" title="Smaller">−</button><button type="button" data-nud="size,1.02" title="Bigger">＋</button></span>
-      <button type="button" class="lnk" id="sfUndo"${A.hist.length?'':' disabled'}>Undo</button><button type="button" class="lnk" id="sfReset">Start over</button>
-      <span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Save</button></span></div>`;
-    $('#sfPin').onclick=()=>{if(A.step){A.step=null;A.from=null}else A.step='from';redraw()};
-    bar.querySelectorAll('[data-nud]').forEach(b=>b.onclick=()=>{const [k,x,y]=b.dataset.nud.split(',');const pl=SF.place[t];
-      if(k==='move'){const f=ft();set(sfNudge(pl,'move',[+x*f,+y*f]))}else if(k==='turn')set(sfNudge(pl,'turn',+x));else set(sfNudge(pl,'size',+x));A.pins=[]});
-    $('#sfUndo').onclick=()=>{if(!A.hist.length)return;SF.place[t]=A.hist.pop();if(A.pins.length)A.pins.pop();redraw()};
-    $('#sfReset').onclick=()=>{A.hist.push(SF.place[t]);SF.place[t]={...(SF.data[t].place||base)};A.pins=[];A.step=null;A.from=null;redraw()};
-    $('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
-    $('#sfAlSave').onclick=async()=>{const pl=SF.place[t];end();if(!DB){toast("This can't be saved in this view.");return}
+  if(!t)return;const m=SF.map,box=m.getContainer().closest('.mapwrap'),start={...SF.place[t]},hist=[];
+  const A={t,locked:true,prevBase:SFCFG.base};SF.align=A;
+  const setBase=b=>{for(const k in SF.bases)m.removeLayer(SF.bases[k]);SF.bases[b].addTo(m)};setBase('aerial');
+  box.classList.add('sffull');document.body.classList.add('sfnoscroll');
+  const bar=document.createElement('div');bar.className='sfedbar';box.appendChild(bar);
+  setTimeout(()=>{m.invalidateSize();const L=sfAll(t);if(L.length)m.fitBounds(window.L.latLngBounds(L.flat()).pad(.05))},50);
+  const lock=on=>{A.locked=on;const f=on?'disable':'enable';['dragging','scrollWheelZoom','doubleClickZoom','touchZoom','boxZoom','keyboard'].forEach(k=>m[k]&&m[k][f]());box.classList.toggle('sflocked',on);paint()};
+  const place=pl=>{SF.place[t]=pl;sfLinesDraw()};
+  const paint=()=>{bar.innerHTML=`<b class="sfedt">${esc(t)}</b>
+    <button type="button" class="sfedlock${A.locked?' on':''}" id="sfLock">${A.locked?'🔒 Map locked: drag to move the lines':'🔓 Map unlocked: drag to look around'}</button>
+    <span class="sfnud" role="group" aria-label="Turn and size"><button type="button" data-hold="turn,-0.5" title="Turn left">⟲</button><button type="button" data-hold="turn,0.5" title="Turn right">⟳</button><button type="button" data-hold="size,0.99" title="Smaller">−</button><button type="button" data-hold="size,1.01" title="Bigger">＋</button></span>
+    <button type="button" class="lnk" id="sfUndo"${hist.length?'':' disabled'}>Undo</button>
+    <span class="sfedend"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Done</button></span>`;
+    bar.querySelector('#sfLock').onclick=()=>lock(!A.locked);
+    bar.querySelector('#sfUndo').onclick=()=>{if(hist.length){place(hist.pop());paint()}};
+    bar.querySelectorAll('[data-hold]').forEach(b=>{let tm=0;const [k,v]=b.dataset.hold.split(',');
+      const go=()=>place(sfNudge(SF.place[t],k,+v));
+      b.onpointerdown=e=>{e.preventDefault();hist.push({...SF.place[t]});go();clearInterval(tm);tm=setInterval(go,110)};
+      b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(tm){clearInterval(tm);tm=0;paint()}}});
+    bar.querySelector('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
+    bar.querySelector('#sfAlSave').onclick=async()=>{const pl=SF.place[t],changed=JSON.stringify(pl)!==JSON.stringify(start);end();if(!changed)return;if(!DB){toast("This can't be saved in this view.");return}
       try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
-  const onClick=e=>{if(!A.step)return;const ll=[e.latlng.lat,e.latlng.lng];
-    if(A.step==='from'){A.from=sfToPx(SF.place[t],ll);A.step='to';redraw();return}
-    A.pins.push({p:A.from,t:ll});A.from=null;A.step=null;set(sfFit(SF.place[t],A.pins))};
-  A.onClick=onClick;SF.map.on('click',onClick);
-  const end=()=>{SF.map.off('click',A.onClick);A.marks.remove();SF.map.getContainer().classList.remove('sfaligning');SF.align=null;bar.hidden=true;sfLinesDraw();sfScore();sfDraw()};
-  redraw()}
+  // drag anywhere on the locked map to slide the lines
+  const el=m.getContainer();let drag=null;
+  const down=e=>{if(!A.locked||e.button>0||e.target.closest('.leaflet-control'))return;e.preventDefault();el.setPointerCapture(e.pointerId);
+    const ll=m.mouseEventToLatLng(e);drag={pl:{...SF.place[t]},w:sfW(SF.place[t],[ll.lat,ll.lng]),id:e.pointerId};hist.push({...SF.place[t]})};
+  const move=e=>{if(!drag||e.pointerId!==drag.id)return;const ll=m.mouseEventToLatLng(e),w=sfW(drag.pl,[ll.lat,ll.lng]);
+    place(sfFromA(drag.pl,sfA(drag.pl),[w[0]-drag.w[0],w[1]-drag.w[1]]))};
+  const up=e=>{if(drag){drag=null;paint()}};
+  el.addEventListener('pointerdown',down);el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  const key=e=>{if(e.key==='Escape'){SF.place[t]=start;end()}};document.addEventListener('keydown',key);
+  const end=()=>{el.removeEventListener('pointerdown',down);el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);document.removeEventListener('keydown',key);
+    lock(false);bar.remove();box.classList.remove('sffull','sflocked');document.body.classList.remove('sfnoscroll');setBase(A.prevBase==='aerial'?'aerial':'street');SF.align=null;
+    setTimeout(()=>m.invalidateSize(),50);sfLinesDraw();sfScore();sfDraw()};
+  lock(true)}
 // Comps overview for the lot's area, from Sandi's weekly RealTracs workbook (Comps - Land + Doublewide).
 // ---------- Offers: saved to this page's shared store, so Allen and James both see them, and Claude reads them ----------
 let OFFERS={},DB=null;
