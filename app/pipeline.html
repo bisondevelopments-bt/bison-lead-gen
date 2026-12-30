@@ -1180,7 +1180,7 @@ async function saveOffer(l){
   b.disabled=false;
 }
 let ASSETS=null;
-(async()=>{try{ASSETS=window.claude&&await window.claude.use('assets')}catch(e){ASSETS=null}if(DEALKEY&&DTAB==='docs')openDealPage(DEALKEY,false)})();
+(async()=>{try{ASSETS=window.claude&&await window.claude.use('assets')}catch(e){ASSETS=null}try{if(DEALKEY&&DTAB==='docs')openDealPage(DEALKEY,false)}catch(e){}})();
 (async()=>{try{DB=window.claude&&await window.claude.use('db')}catch(e){DB=null}
   if(!DB)return;
   DB.collection('deals').onSnapshot(sn=>{DSTATE={};sn.docs.forEach(d=>{if(d.exists)DSTATE[d.id]=d.data()});renderNav();
@@ -2016,7 +2016,10 @@ $('#body').addEventListener('click',e=>{if(product!=='dev'||e.target.closest('a'
   DEV.acres=x.l.ac||0;DEV.price=x.l.p||0;save('lp-dev',DEV);renderDev();window.scrollTo({top:0,behavior:'smooth'});toast('Loaded '+String(x.l.a).split(',')[0]+' into the quick check')});
 $('#rbAssume').addEventListener('change',e=>{const k=e.target.dataset.rk,t=e.target.dataset.rt;if(!k||!t)return;const v=+e.target.value;if(!isNaN(v))RB[t][k]=v;save('lp-rent3',RB);applyRB();renderRBInputs();renderNav();renderBody();if(sel)openLot(sel)});
 $('#sbInputs').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const v=+e.target.value;if(!isNaN(v))SB[k]=v;save('lp-sb2',SB);renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody()});
-$('#det').addEventListener('click',e=>{if(e.target.id==='offerBtn'&&sel)offerForm(sel)});
+// Make an offer: bound at the document so it works wherever the lot panel opens; any error shows on screen instead of failing silently.
+document.addEventListener('click',e=>{const b=e.target.closest('#offerBtn');if(!b)return;e.preventDefault();
+  if(!sel){toast("Open the lot again, then click Make an offer.");return}
+  try{offerForm(sel)}catch(err){console.error(err);toast("The offer form didn't open: "+(err&&err.message||err))}});
 $('#close').onclick=closeLot;$('#dclose').onclick=closeLot;$('#dscrim').onclick=closeLot;
 {let x0=null,y0=null;const dr=$('#drawer');
  dr.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
