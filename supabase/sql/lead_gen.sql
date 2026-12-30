@@ -237,10 +237,16 @@ begin
   if to_regclass('public.jobs') is null then raise exception 'The hub''s jobs table isn''t set up yet'; end if;
   -- "100 Test Rd, Baxter, TN 38544" -> street, city, state, zip
   m := regexp_match(l.address, '^\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([A-Za-z]{2})\s*(\d{5})?');
-  insert into public.jobs (stage, name, street, city, state, zip, county, home_type, contract_date, closing_date)
-  values ('under_contract', coalesce(m[1], l.address), coalesce(m[1], l.address), m[2], upper(m[3]), m[4],
-          l.county, v_home, coalesce(p_contract, current_date), p_closing)
-  returning id into v_job;
+  -- its deal page may have made the home already
+  select x.job_id into v_job from public.lg_deal_jobs x join public.jobs j on j.id = x.job_id where x.deal_key = public.lg_norm(l.address);
+  if v_job is null then
+    insert into public.jobs (stage, name, street, city, state, zip, county, home_type, contract_date, closing_date)
+    values ('under_contract', coalesce(m[1], l.address), coalesce(m[1], l.address), m[2], upper(m[3]), m[4],
+            l.county, v_home, coalesce(p_contract, current_date), p_closing)
+    returning id into v_job;
+    perform public.lg_job_todos(v_job);
+    insert into public.lg_deal_jobs (deal_key, job_id) values (public.lg_norm(l.address), v_job) on conflict (deal_key) do update set job_id = excluded.job_id;
+  end if;
   update public.lg_leads set
     status = 'under_contract', job_id = v_job, contract_at = now(), contract_by = auth.uid(), mark_pending = false,
     contract = jsonb_build_object('home', v_home, 'price', l.price, 'acres', l.acres, 'contract_date', coalesce(p_contract, current_date),
@@ -416,6 +422,115 @@ do $$ begin
     alter publication supabase_realtime add table public.lg_docs;
   end if;
 end $$;
+
+-------------------------------------------------------------------------------
+-- A deal under contract is a home in the Job Tracker's Pipeline (Dec 30). It happens here, in the database, so it
+-- works however the deal got there: the app, the connector, a skill reading the contract, or an import.
+-- lg_deal_jobs remembers which home each deal made, so a deal never makes two (or comes back if the home is removed).
+-- Money stays in the Lot Pipeline: only the address, county, home type and dates go across.
+-------------------------------------------------------------------------------
+create table if not exists public.lg_deal_jobs (
+  deal_key    text primary key,
+  job_id      text not null,
+  created_at  timestamptz not null default now()
+);
+alter table public.lg_deal_jobs enable row level security;
+drop policy if exists lg_deal_jobs_read on public.lg_deal_jobs;
+create policy lg_deal_jobs_read on public.lg_deal_jobs for select to authenticated using (public.lg_allowed());
+
+create or replace function public.lg_norm(p text) returns text language sql immutable as $$
+  select trim(both '-' from regexp_replace(lower(coalesce(p, '')), '[^a-z0-9]+', '-', 'g')) $$;
+create or replace function public.lg_day(p text) returns date language plpgsql stable as $$
+begin return case when p ~ '^\d{4}-\d{2}-\d{2}' then left(p, 10)::date end; exception when others then return null; end $$;
+create or replace function public.lg_is_contract(d jsonb) returns boolean language sql immutable as $$
+  select public.lg_norm(d ->> 'status') in ('contract', 'under-contract', 'bound') and coalesce(d ->> 'removed', '') not in ('true', '1') $$;
+
+-- The Job Tracker's starting pipeline to-dos (Setup > Pipeline to-dos), the same ones "+ Add to pipeline" gives a home.
+create or replace function public.lg_job_todos(p_job text) returns void
+language plpgsql security definer set search_path = public as $$
+declare t jsonb;
+begin
+  begin select (data ->> 'json')::jsonb -> 'pipeTodos' into t from public.jt_docs where coll = 'config' and id = 'templates';
+  exception when others then t := null; end;
+  if t is null or jsonb_typeof(t) <> 'array' then t := '["Plans finalized","Selections made","Financing confirmed","Septic permit applied for"]'; end if;
+  insert into public.jt_job_details (job_id, data)
+  select p_job, jsonb_build_object('created', to_char(now() at time zone 'America/Chicago', 'YYYY-MM-DD'),
+    'todos', coalesce((select jsonb_object_agg('p' || substr(md5(random()::text || n), 1, 8), jsonb_build_object('text', x, 'done', false, 'order', n - 1))
+                         from jsonb_array_elements_text(t) with ordinality as e(x, n)), '{}'::jsonb))
+  on conflict (job_id) do nothing;
+end $$;
+
+create or replace function public.lg_deal_to_job(p_key text, d jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_job text; v_addr text := coalesce(nullif(trim(d ->> 'address'), ''), nullif(trim(d ->> 'name'), ''), p_key);
+  m text[]; v_street text; o jsonb; v_home text; v_county text;
+begin
+  select job_id into v_job from public.lg_deal_jobs where deal_key = p_key;
+  if found then return v_job; end if;
+  if not public.lg_is_contract(d) or to_regclass('public.jobs') is null then return null; end if;
+  m := regexp_match(v_addr, '^\s*(.+?)\s*,\s*([^,]+?)\s*,\s*([A-Za-z]{2})\s*(\d{5})?');
+  v_street := coalesce(m[1], v_addr);
+  -- already put under contract from its lot, or already a home at that street address
+  select l.job_id into v_job from public.lg_leads l where l.job_id is not null and public.lg_norm(l.address) = public.lg_norm(v_addr) limit 1;
+  if v_job is null then
+    select j.id into v_job from public.jobs j
+     where public.lg_norm(coalesce(nullif(j.street, ''), j.name)) = public.lg_norm(v_street)
+       and (j.stage in ('lead', 'under_contract') or (j.stage = 'active' and v_street !~ '^\s*0\s' and v_street ~ '^\s*\d'))
+       and not exists (select 1 from public.lg_deal_jobs x where x.job_id = j.id)
+     order by j.created_at limit 1;
+  end if;
+  -- typed in by hand with only a short name, like "Rich Loop (1)"
+  if v_job is null then
+    select j.id into v_job from public.jobs j
+     where j.stage in ('lead', 'under_contract') and coalesce(j.street, '') = ''
+       and length(public.lg_norm(regexp_replace(j.name, '\(.*\)|\d', '', 'g'))) >= 6
+       and position(public.lg_norm(regexp_replace(j.name, '\(.*\)|\d', '', 'g')) in public.lg_norm(v_addr)) > 0
+       and not exists (select 1 from public.lg_deal_jobs x where x.job_id = j.id)
+     order by j.name limit 1;
+  end if;
+  if v_job is null then
+    select data into o from public.lg_docs where coll = 'offers' and id = p_key;
+    v_home := lower(coalesce(d ->> 'home', d ->> 'home_type', o ->> 'home', ''));
+    v_county := coalesce(nullif(d ->> 'county', ''), nullif(o ->> 'county', ''),
+                         (select county from public.lg_leads where public.lg_norm(address) = public.lg_norm(v_addr) and county is not null limit 1),
+                         (regexp_match(coalesce(d #>> '{contract,parcel}', ''), '(\w+) County'))[1]);
+    insert into public.jobs (stage, name, street, city, state, zip, county, home_type, contract_date, closing_date)
+    values ('under_contract', v_street, v_street, m[2], upper(m[3]), m[4], v_county,
+            case when v_home ~ '^(double|mfg|manu)' then 'mfg' when v_home ~ '^site' then 'site' end,
+            coalesce(public.lg_day(d #>> '{contract,binding_date}'), public.lg_day(d ->> 'since'), (now() at time zone 'America/Chicago')::date),
+            coalesce(public.lg_day(d ->> 'close'), public.lg_day(d #>> '{contract,closing_date}')))
+    returning id into v_job;
+    perform public.lg_job_todos(v_job);
+  end if;
+  insert into public.lg_deal_jobs (deal_key, job_id) values (p_key, v_job) on conflict (deal_key) do nothing;
+  return v_job;
+end $$;
+revoke all on function public.lg_job_todos(text) from public, anon, authenticated;
+revoke all on function public.lg_deal_to_job(text, jsonb) from public, anon, authenticated;
+
+create or replace function public.lg_deal_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_job text; was date; is_now date;
+begin
+  if new.coll <> 'deals' then return new; end if;
+  begin
+    v_job := public.lg_deal_to_job(new.id, new.data);
+    -- a new closing date follows along, unless someone changed it in the Job Tracker
+    if v_job is not null and tg_op = 'UPDATE' then
+      was := public.lg_day(old.data ->> 'close'); is_now := public.lg_day(new.data ->> 'close');
+      if is_now is not null and is_now is distinct from was then
+        update public.jobs set closing_date = is_now where id = v_job and stage = 'under_contract' and (closing_date is null or closing_date = was);
+      end if;
+    end if;
+  exception when others then raise warning 'Deal % did not reach the Job Tracker: %', new.id, sqlerrm;  -- never lose the deal itself
+  end;
+  return new;
+end $$;
+drop trigger if exists lg_deal_to_job on public.lg_docs;
+create trigger lg_deal_to_job after insert or update of data on public.lg_docs for each row execute function public.lg_deal_trg();
+
+-- Deals already under contract that never made it across.
+select public.lg_deal_to_job(id, data) from public.lg_docs where coll = 'deals' and public.lg_is_contract(data);
 
 -- Who is signed in, and may they use Lead Gen? (The app asks once at sign-in.)
 create or replace function public.lg_whoami() returns jsonb
