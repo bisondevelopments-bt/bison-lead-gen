@@ -1106,21 +1106,32 @@ function sfTps(src,dsp,lam){const n=src.length,K=(a,b)=>{const r2=(a[0]-b[0])**2
   const solve=bv=>{const M=A.map((r,i)=>[...r,bv[i]]);for(let c=0;c<N;c++){let p=c;for(let r=c+1;r<N;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];const d=M[c][c]||1e-12;for(let r=0;r<N;r++)if(r!==c){const f=M[r][c]/d;if(f)for(let k=c;k<=N;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[N]/(r[i]||1e-12))};
   const wx=solve([...dsp.map(d=>d[0]),0,0,0]),wy=solve([...dsp.map(d=>d[1]),0,0,0]);
   return (x,y)=>{let u=wx[n]+wx[n+1]*x+wx[n+2]*y,v=wy[n]+wy[n+1]*x+wy[n+2]*y;for(let i=0;i<n;i++){const k=K([x,y],src[i]);u+=wx[i]*k;v+=wy[i]*k}return [u,v]}}
-function sfCorner(S,a,b,near,maxd){const A=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,a))),B=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,b)));if(!A.length||!B.length)return null;
-  let best=null,bd=maxd;const take=q=>{const d=Math.hypot(q[0]-near[0],q[1]-near[1]);if(d<bd){bd=d;best=q}};
+// Every spot where streets a and b cross (or touch), in local meters.
+function sfCorners(S,a,b){const A=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,a))),B=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,b))),out=[];
+  const add=q=>{if(!out.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<30))out.push(q)};
   for(const [p,p2] of A)for(const [q,q2] of B){const r=[p2[0]-p[0],p2[1]-p[1]],s2=[q2[0]-q[0],q2[1]-q[1]],den=r[0]*s2[1]-r[1]*s2[0];
-    if(Math.abs(den)>1e-9){const t=((q[0]-p[0])*s2[1]-(q[1]-p[1])*s2[0])/den,u=((q[0]-p[0])*r[1]-(q[1]-p[1])*r[0])/den;if(t>=-.02&&t<=1.02&&u>=-.02&&u<=1.02)take([p[0]+t*r[0],p[1]+t*r[1]])}
-    for(const x of [p,p2])for(const y of [q,q2])if(Math.hypot(x[0]-y[0],x[1]-y[1])<10)take([(x[0]+y[0])/2,(x[1]+y[1])/2])}
-  return best}
+    if(Math.abs(den)>1e-9){const t=((q[0]-p[0])*s2[1]-(q[1]-p[1])*s2[0])/den,u=((q[0]-p[0])*r[1]-(q[1]-p[1])*r[0])/den;if(t>=-.02&&t<=1.02&&u>=-.02&&u<=1.02)add([p[0]+t*r[0],p[1]+t*r[1]])}
+    for(const x of [p,p2])for(const y of [q,q2])if(Math.hypot(x[0]-y[0],x[1]-y[1])<10)add([(x[0]+y[0])/2,(x[1]+y[1])/2])}
+  return out}
+// Doesn't need a good starting point: looks for the corners all around the town, then picks the set of corners that
+// agree with each other (two corners fix move, turn and size; the rest must land within ~260 ft).
 async function sfLineUp(t,ft){const d=SF.data[t],an=d.anchors||[];if(an.length<3)throw new Error('this town has no street corners listed');
-  const before={pl:{...SF.place[t]},ovr:SF.ovr[t]||null};delete SF.ovr[t];
-  const L=sfLines(t),[s,w,n,e]=sfBox(L),pad=.02,S=await sfGetStreets(s-pad,w-pad,n+pad,e+pad);let pl=SF.place[t];
-  let pins=an.map(c=>{const ll=sfToLL(pl,c.px[0],c.px[1]),q=sfCorner(S,c.a,c.b,S.P(ll),2500);return q?{p:c.px,t:S.U(q),c}:null}).filter(Boolean);
-  if(pins.length<3){SF.ovr[t]=before.ovr;throw new Error(`only found ${pins.length} of the ${an.length} street corners nearby. Drag the lines closer first`)}
+  const before={pl:{...SF.place[t]},ovr:SF.ovr[t]||null},c0=d.place||SF.place[t];
+  const S=await sfGetStreets(c0.lat-.035,c0.lng-.05,c0.lat+.035,c0.lng+.05);
+  const C=an.map(c=>sfCorners(S,c.a,c.b).slice(0,8)),Z=an.map(c=>[c.px[0],-c.px[1]]);
+  let best=null;
+  for(let i=0;i<an.length;i++)for(let j=i+1;j<an.length;j++)for(const wi of C[i])for(const wj of C[j]){
+    const dz=cx.sub(Z[j],Z[i]);if(Math.hypot(dz[0],dz[1])<40)continue;const a=cx.div(cx.sub(wj,wi),dz),m=Math.hypot(a[0],a[1]),ang=Math.abs(Math.atan2(a[1],a[0])*180/Math.PI);
+    if(m<1.2||m>8||ang>45)continue;const b=cx.sub(wi,cx.mul(a,Z[i]));let n=0,err=0;
+    an.forEach((c,k)=>{const pr=cx.add(cx.mul(a,Z[k]),b);let bd=80;C[k].forEach(w=>{bd=Math.min(bd,Math.hypot(w[0]-pr[0],w[1]-pr[1]))});if(bd<80){n++;err+=bd}});
+    if(!best||n>best.n||(n===best.n&&err<best.err))best={n,err,a,b}}
+  if(!best||best.n<3){const f=C.filter(x=>x.length).length;throw new Error(`could only match ${best?best.n:0} street corners (found ${f} of ${an.length} by name)`)}
+  let pins=[];an.forEach((c,k)=>{const pr=cx.add(cx.mul(best.a,Z[k]),best.b);let q=null,bd=120;C[k].forEach(w=>{const dd=Math.hypot(w[0]-pr[0],w[1]-pr[1]);if(dd<bd){bd=dd;q=w}});if(q)pins.push({p:c.px,t:S.U(q),c})});
+  let pl={px:[...c0.px],lat:c0.lat,lng:c0.lng,mpp:c0.mpp||3,rot:c0.rot||0};
   const fit=ps=>sfFit(pl,ps),res=(p2,ps)=>ps.map(q=>{const ll=sfToLL(p2,q.p[0],q.p[1]);return Math.hypot((ll[0]-q.t[0])*M_LAT,(ll[1]-q.t[1])*mLng(ll[0]))});
-  let p2=fit(pins);for(let k=0;k<2&&pins.length>3;k++){const r=res(p2,pins),md=[...r].sort((a,b)=>a-b)[r.length>>1],lim=Math.max(120,3*md),keep=pins.filter((q,i)=>r[i]<=lim);if(keep.length===pins.length||keep.length<3)break;pins=keep;p2=fit(pins)}
+  let p2=fit(pins);for(let k=0;k<2&&pins.length>3;k++){const r=res(p2,pins),md=[...r].sort((x,y)=>x-y)[r.length>>1],lim=Math.max(60,3*md),keep=pins.filter((q,i)=>r[i]<=lim);if(keep.length===pins.length||keep.length<3)break;pins=keep;p2=fit(pins)}
   SF.place[t]=pl=p2;
-  const src=pins.map(q=>q.p),dsp=pins.map(q=>{const g=sfToPx(pl,q.t);return [g[0]-q.p[0],g[1]-q.p[1]]}),warp=pins.length>=3?sfTps(src,dsp,50):()=>[0,0];
+  const src=pins.map(q=>q.p),dsp=pins.map(q=>{const g=sfToPx(pl,q.t);return [g[0]-q.p[0],g[1]-q.p[1]]}),warp=sfTps(src,dsp,50);
   SF.ovr[t]=(d.lines||[]).map(l=>l.map(([x,y])=>{const v=warp(x,y);return [Math.round((x+v[0])*10)/10,Math.round((y+v[1])*10)/10]}));
   const sn=sfSnapWith(t,ft,S);
   return {before,found:pins.length,of:an.length,missing:an.filter(c=>!pins.some(q=>q.c===c)).map(c=>c.a+' & '+c.b),...sn}}
