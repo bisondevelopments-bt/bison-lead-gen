@@ -932,14 +932,14 @@ async function sfTownsDraw(){const cb=$('#sfCtys'),tb=$('#sfTowns');if(!cb||!tb)
   // A town is hidden when the team removed it, or when the tax records show no public sewer near it (unless the team put it back).
   const hid=t=>{const h=SFHIDE[t.n];if(h==='show'||SFTRACED[t.n])return false;return h==='hide'||SFSEW[t.n]===0};
   const btn=t=>{const n=SFSEW[t.n],tr=SFTRACED[t.n];
-      const sub=tr?(SF.data[t.n]&&SF.data[t.n].kind==='area'?'✓ Sewer area from the town map, plus tax records':'✓ Sewer lines traced, plus tax records'):n==null?'Checking the tax records…':n==='err'?'Couldn\'t check the tax records':n>0?`${n.toLocaleString()} parcels on public sewer (tax records)`:'No public sewer in the tax records';
+      const sub=tr?(SF.data[t.n]&&SF.data[t.n].kind==='area'?'✓ Sewer area from the town map, plus tax records':'✓ Sewer lines traced, plus tax records'):n==null?'Checking the tax records…':n==='err'?'Couldn\'t check the tax records'+(SF.sewErr?' ('+SF.sewErr.slice(0,60)+')':''):n>0?`${n.toLocaleString()} parcels on public sewer (tax records)`:'No public sewer in the tax records';
       return `<div class="sftrow"><button type="button" class="sftown" data-sftown="${esc(t.n)}" data-ll="${t.ll.join(',')}"><b>${esc(t.n)}</b><small>${sub}</small></button>${tr?'':`<button type="button" class="sftx" data-sfhide="${esc(t.n)}" title="Remove ${esc(t.n)}: no sewer" aria-label="Remove ${esc(t.n)}">✕</button>`}</div>`};
   const draw=()=>{const on=T.filter(t=>!hid(t)),off=T.filter(hid);
     tb.innerHTML=(on.length?on.map(btn).join(''):'<div class="note">No towns with sewer listed for this county.</div>')+
       (off.length?`<details class="sfhid"${SF.showHid?' open':''}><summary>Removed or no sewer (${off.length})</summary>${off.map(t=>`<div class="sftrow"><span class="sfhn"><b>${esc(t.n)}</b><small>${SFHIDE[t.n]==='hide'?'Removed by the team':SFSEW[t.n]===0?'No public sewer in the tax records':''}</small></span><button type="button" class="linkbtn" data-sfshow="${esc(t.n)}">Put back</button></div>`).join('')}</details>`:'')};
   draw();
   const need=T.filter(t=>SFSEW[t.n]===undefined&&!SFTRACED[t.n]);
-  if(need.length&&window.LG_HUB){need.forEach(t=>SFSEW[t.n]=null);try{const r=await LG_HUB.sewerNear(need.map(t=>t.ll));r.forEach(x=>{const t=need[x.i-1];if(t)SFSEW[t.n]=Number(x.n)})}catch(e){need.forEach(t=>{if(SFSEW[t.n]==null)SFSEW[t.n]='err'})}
+  if(need.length&&window.LG_HUB){need.forEach(t=>SFSEW[t.n]=null);try{const r=await LG_HUB.sewerNear(need.map(t=>t.ll));r.forEach(x=>{const t=need[x.i-1];if(t)SFSEW[t.n]=Number(x.n)})}catch(e){SF.sewErr=(e&&e.message)||String(e);console.error('town sewer counts',e);need.forEach(t=>{if(SFSEW[t.n]==null)SFSEW[t.n]='err'})}
     need.forEach(t=>{if(SFSEW[t.n]==null)SFSEW[t.n]='err'});draw()}}
 async function sfSetHide(town,v){SFHIDE={...SFHIDE,[town]:v};sfTownsDraw();if(!DB)return;try{await DB.doc('sewer/towns').set({hide:SFHIDE,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()})}catch(e){toast("That didn't save. Try again.")}}
 document.addEventListener('click',e=>{const h=e.target.closest('[data-sfhide]');if(h){sfSetHide(h.dataset.sfhide,'hide');toast(h.dataset.sfhide+' removed. Put it back from the list below.');return}
