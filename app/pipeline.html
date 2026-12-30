@@ -420,7 +420,7 @@ td.need{white-space:nowrap;width:1%}
 @media(max-width:860px){.sfwrap{grid-template-columns:minmax(0,1fr)}.sfmain{order:-1}}
 .sfalign[hidden]{display:none}
 .lgupd{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:3000;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:14px}
-.mapwrap.sffull{position:fixed!important;inset:0;z-index:2000;height:auto!important;border-radius:0;margin:0}.sfnoscroll{overflow:hidden}.sfedbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100% - 20px)}.sfedt{font-size:15px}.sfedlock{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:14px;border-radius:8px;padding:6px 10px;cursor:pointer}.sfedlock.on{background:#7B3FA0;color:#fff;border-color:#7B3FA0}.sfedend{display:flex;gap:6px}.mapwrap.sflocked .leaflet-container{cursor:move!important;touch-action:none}
+.mapwrap.sffull{position:fixed!important;inset:0;z-index:2000;height:auto!important;border-radius:0;margin:0}.sfnoscroll{overflow:hidden}.sfedbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100% - 20px)}.sfedt{font-size:15px}.sfedlock{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:14px;border-radius:8px;padding:6px 10px;cursor:pointer}.sfedlock.on{background:#7B3FA0;color:#fff;border-color:#7B3FA0}.sfedend{display:flex;gap:6px}.sfsnapmsg{flex-basis:100%;font-size:12px;color:var(--muted)}.sfsnapmsg:empty{display:none}.sfedbar select{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--panel);color:inherit}.mapwrap.sflocked .leaflet-container{cursor:move!important;touch-action:none}
 
 .sfalt{display:grid;gap:2px}.sfalc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.sfnud{display:inline-flex;gap:3px}.sfnud button{width:32px;height:32px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:6px;cursor:pointer;font-size:15px}.sfnud button:hover{border-color:var(--ink)}.sfaligning,.sfaligning .leaflet-interactive{cursor:crosshair!important}.sfpin span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}.sfpin.from span{background:#7B3FA0}.sfpin.to span{background:#E53935}
 
@@ -805,7 +805,7 @@ function sfToLL(pl,x,y){const vx=(x-pl.px[0])*pl.mpp,vy=-(y-pl.px[1])*pl.mpp,t=(
 function sfPlaceFrom(pl,b,ll){// keep the anchor where it is; put photo point b at map point ll
   const vx=b[0]-pl.px[0],vy=-(b[1]-pl.px[1]),te=(ll[1]-pl.lng)*mLng(pl.lat),tn=(ll[0]-pl.lat)*M_LAT;
   const mpp=Math.hypot(te,tn)/Math.hypot(vx,vy),rot=(Math.atan2(vy,vx)-Math.atan2(tn,te))*180/Math.PI;return {...pl,mpp,rot}}
-const sfLines=t=>{const d=SF.data[t],pl=SF.place[t];return d&&pl?(d.lines||[]).map(l=>l.map(p=>sfToLL(pl,p[0],p[1]))):[]};
+const sfLines=t=>{const d=SF.data[t],pl=SF.place[t];return d&&pl?((SF.ovr&&SF.ovr[t])||d.lines||[]).map(l=>l.map(p=>sfToLL(pl,p[0],p[1]))):[]};
 const sfForce=t=>{const d=SF.data[t],pl=SF.place[t];return d&&pl?(d.force||[]).map(l=>l.map(p=>sfToLL(pl,p[0],p[1]))):[]};
 const sfAreas=t=>{const d=SF.data[t],pl=SF.place[t];return d&&pl?(d.areas||[]).map(r=>r.map(p=>sfToLL(pl,p[0],p[1]))):[]};
 const sfAll=t=>[...sfLines(t),...sfForce(t),...sfAreas(t)];
@@ -903,7 +903,7 @@ async function sfInit(){
   let Lf;try{Lf=await loadLeaflet()}catch(e){$('#sfcount').textContent='The map couldn\'t load. Check your connection and try again.';return}
   try{await Promise.all(Object.entries(SFTRACED).filter(([n])=>!SF.data[n]).map(([n,f])=>fetch('data/sewer/'+f+'.json').then(r=>r.json()).then(d=>{SF.data[n]=d;SF.place[n]=SF.place[n]||d.place})))}catch(e){}
   if(DB&&!SF.sub){SF.sub=1;
-    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn)SF.place[tn]=d.data().place}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
+    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn){SF.place[tn]=d.data().place;SF.ovr=SF.ovr||{};if(Array.isArray(d.data().lines))SF.ovr[tn]=d.data().lines.map(l=>(l||[]).map(p=>Array.isArray(p)?p:[p.x,p.y]));else delete SF.ovr[tn]}}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
     DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
   if(!$('#sfmap')||!SFMODE)return;
   if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
@@ -1071,9 +1071,25 @@ function sfNudge(pl,kind,amt){const c=SF.map.getCenter(),cw=sfW(pl,[c.lat,c.lng]
   const r=kind==='turn'?[Math.cos(-amt*Math.PI/180),Math.sin(-amt*Math.PI/180)]:[amt,0];
   return sfFromA(pl,cx.mul(r,a),cx.sub(cw,cx.mul(r,cw)))}
 // Edit lines: full-screen aerial map. Lock the map, then drag anywhere to slide the lines; turn and size with the buttons. Done saves for everyone.
+// Snap to streets: pull every point of the town's sewer lines onto the nearest street (OpenStreetMap) within the distance.
+// Lines are filled in every ~15 m first so they follow the street's curves. Saved as the town's own corrected lines.
+async function sfSnapStreets(t,ft){const pl=SF.place[t],L=sfLines(t);if(!L.length)throw new Error('no lines');
+  const before={pl:{...pl},ovr:SF.ovr[t]||null};let s=90,w=180,n=-90,e=-180;L.flat().forEach(([la,ln])=>{s=Math.min(s,la);n=Math.max(n,la);w=Math.min(w,ln);e=Math.max(e,ln)});
+  const pad=.006,q=`[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)(_link)?$"](${s-pad},${w-pad},${n+pad},${e+pad});out geom;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});if(!r.ok)throw new Error('the street service answered '+r.status);
+  const ways=(await r.json()).elements.filter(x=>x.geometry&&x.geometry.length>1);if(!ways.length)throw new Error('no streets found here');
+  const lat0=(s+n)/2,kx=mLng(lat0),ky=M_LAT,P=([la,ln])=>[ln*kx,la*ky],U=([x,y])=>[y/ky,x/kx];
+  const segs=[];ways.forEach(wy=>{const g=wy.geometry.map(p=>P([p.lat,p.lon]));for(let i=0;i<g.length-1;i++)segs.push([g[i],g[i+1]])});
+  const tol=ft/3.28084;let moved=0,total=0;
+  const near=pt=>{let best=null,bd=tol;for(const [a,b] of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let u=L2?((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/L2:0;u=u<0?0:u>1?1:u;const q=[a[0]+u*dx,a[1]+u*dy],d=Math.hypot(q[0]-pt[0],q[1]-pt[1]);if(d<bd){bd=d;best=q}}return best};
+  const out=L.map(line=>{const pts=line.map(P),dense=[];for(let i=0;i<pts.length;i++){dense.push(pts[i]);if(i<pts.length-1){const a=pts[i],b=pts[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.floor(d/15);for(let j=1;j<k;j++)dense.push([a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k])}}
+    const sn=dense.map(p=>{total++;const q=near(p);if(q){moved++;return q}return p});
+    const simp=[sn[0]];for(let i=1;i<sn.length-1;i++){const a=simp[simp.length-1],b=sn[i],c=sn[i+1],cr=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/(Math.hypot(c[0]-a[0],c[1]-a[1])||1);if(cr>1.5)simp.push(b)}simp.push(sn[sn.length-1]);
+    return simp.map(p=>sfToPx(pl,U(p)).map(v=>Math.round(v*10)/10))});
+  SF.ovr[t]=out;sfLinesDraw();return {before,moved,total,streets:ways.length}}
 function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const c=SF.map.getCenter();let t=null,bd=1e9;for(const n in SF.data){const pl=SF.place[n];if(!pl)continue;const dd=Math.hypot(pl.lat-c.lat,(pl.lng-c.lng)*.8);if(dd<bd){bd=dd;t=n}}
-  if(!t)return;const m=SF.map,box=m.getContainer().closest('.mapwrap'),start={...SF.place[t]},hist=[];
+  if(!t)return;const m=SF.map,box=m.getContainer().closest('.mapwrap'),start={...SF.place[t]},hist=[];SF.ovr=SF.ovr||{};const startOvr=SF.ovr[t]||null;const snap0=()=>({pl:{...SF.place[t]},ovr:SF.ovr[t]||null});
   const A={t,locked:true,prevBase:SFCFG.base};SF.align=A;
   const setBase=b=>{for(const k in SF.bases)m.removeLayer(SF.bases[k]);SF.bases[b].addTo(m)};setBase('aerial');
   box.classList.add('sffull');document.body.classList.add('sfnoscroll');
@@ -1084,17 +1100,24 @@ function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const paint=()=>{bar.innerHTML=`<b class="sfedt">${esc(t)}</b>
     <button type="button" class="sfedlock${A.locked?' on':''}" id="sfLock">${A.locked?'🔒 Map locked: drag to move the lines':'🔓 Map unlocked: drag to look around'}</button>
     <span class="sfnud" role="group" aria-label="Turn and size"><button type="button" data-hold="turn,-0.5" title="Turn left">⟲</button><button type="button" data-hold="turn,0.5" title="Turn right">⟳</button><button type="button" data-hold="size,0.99" title="Smaller">−</button><button type="button" data-hold="size,1.01" title="Bigger">＋</button></span>
-    <button type="button" class="lnk" id="sfUndo"${hist.length?'':' disabled'}>Undo</button>
+    <button type="button" class="btn" id="sfSnap" title="Pull each line onto the nearest street">🧲 Snap to streets</button><select id="sfSnapFt" aria-label="How far to look for a street">${[100,200,400].map(f=>`<option value="${f}"${(A.snapFt||200)===f?' selected':''}>within ${f} ft</option>`).join('')}</select>
+    <button type="button" class="lnk" id="sfUndo"${hist.length?'':' disabled'}>Undo</button>${SF.data[t].lines&&SF.data[t].lines.length?'<button type="button" class="lnk" id="sfOrig">Original tracing</button>':''}<span class="sfsnapmsg" id="sfSnapMsg">${esc(A.msg||'')}</span>
     <span class="sfedend"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Done</button></span>`;
     bar.querySelector('#sfLock').onclick=()=>lock(!A.locked);
-    bar.querySelector('#sfUndo').onclick=()=>{if(hist.length){place(hist.pop());paint()}};
+    bar.querySelector('#sfUndo').onclick=()=>{if(hist.length){const h=hist.pop();if(h&&h.pl){SF.ovr[t]=h.ovr;place(h.pl)}else place(h);A.msg='';paint()}};
+    bar.querySelector('#sfSnapFt').onchange=e=>{A.snapFt=+e.target.value};
+    const og=bar.querySelector('#sfOrig');if(og)og.onclick=()=>{hist.push(snap0());delete SF.ovr[t];A.msg='Back to the original tracing.';sfLinesDraw();paint()};
+    bar.querySelector('#sfSnap').onclick=async()=>{const b=bar.querySelector('#sfSnap');b.disabled=true;A.msg='Getting the streets…';bar.querySelector('#sfSnapMsg').textContent=A.msg;
+      try{const r=await sfSnapStreets(t,A.snapFt||200);hist.push(r.before);A.msg=`Snapped ${r.moved} of ${r.total} points to ${r.streets} streets. Lines with no street nearby stayed put.`}
+      catch(e){A.msg="Couldn't get the streets: "+(e.message||e)+'. Try again in a minute.'}
+      b.disabled=false;paint()};
     bar.querySelectorAll('[data-hold]').forEach(b=>{let tm=0;const [k,v]=b.dataset.hold.split(',');
       const go=()=>place(sfNudge(SF.place[t],k,+v));
       b.onpointerdown=e=>{e.preventDefault();hist.push({...SF.place[t]});go();clearInterval(tm);tm=setInterval(go,110)};
       b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(tm){clearInterval(tm);tm=0;paint()}}});
-    bar.querySelector('#sfAlCancel').onclick=()=>{SF.place[t]=start;end()};
-    bar.querySelector('#sfAlSave').onclick=async()=>{const pl=SF.place[t],changed=JSON.stringify(pl)!==JSON.stringify(start);end();if(!changed)return;if(!DB){toast("This can't be saved in this view.");return}
-      try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
+    bar.querySelector('#sfAlCancel').onclick=()=>{SF.place[t]=start;if(startOvr)SF.ovr[t]=startOvr;else delete SF.ovr[t];end()};
+    bar.querySelector('#sfAlSave').onclick=async()=>{const pl=SF.place[t],ov=SF.ovr[t]||null,changed=JSON.stringify(pl)!==JSON.stringify(start)||JSON.stringify(ov)!==JSON.stringify(startOvr);end();if(!changed)return;if(!DB){toast("This can't be saved in this view.");return}
+      try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,lines:ov?ov.map(l=>l.map(p=>({x:Math.round(p[0]*10)/10,y:Math.round(p[1]*10)/10}))):null,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
   // drag anywhere on the locked map to slide the lines
   const el=m.getContainer();let drag=null;
   const down=e=>{if(!A.locked||e.button>0||e.target.closest('.leaflet-control'))return;e.preventDefault();el.setPointerCapture(e.pointerId);
@@ -1103,7 +1126,7 @@ function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
     place(sfFromA(drag.pl,sfA(drag.pl),[w[0]-drag.w[0],w[1]-drag.w[1]]))};
   const up=e=>{if(drag){drag=null;paint()}};
   el.addEventListener('pointerdown',down);el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
-  const key=e=>{if(e.key==='Escape'){SF.place[t]=start;end()}};document.addEventListener('keydown',key);
+  const key=e=>{if(e.key==='Escape'){SF.place[t]=start;if(startOvr)SF.ovr[t]=startOvr;else delete SF.ovr[t];end()}};document.addEventListener('keydown',key);
   const end=()=>{el.removeEventListener('pointerdown',down);el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);document.removeEventListener('keydown',key);
     lock(false);bar.remove();box.classList.remove('sffull','sflocked');document.body.classList.remove('sfnoscroll');setBase(A.prevBase==='aerial'?'aerial':'street');SF.align=null;
     setTimeout(()=>m.invalidateSize(),50);sfLinesDraw();sfScore();sfDraw()};
