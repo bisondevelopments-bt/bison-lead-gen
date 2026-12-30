@@ -434,6 +434,7 @@ create table if not exists public.lg_deal_jobs (
   job_id      text not null,
   created_at  timestamptz not null default now()
 );
+alter table public.lg_deal_jobs add column if not exists dropped_at timestamptz;   -- the deal was removed, which took its home off too
 alter table public.lg_deal_jobs enable row level security;
 drop policy if exists lg_deal_jobs_read on public.lg_deal_jobs;
 create policy lg_deal_jobs_read on public.lg_deal_jobs for select to authenticated using (public.lg_allowed());
@@ -444,6 +445,27 @@ create or replace function public.lg_day(p text) returns date language plpgsql s
 begin return case when p ~ '^\d{4}-\d{2}-\d{2}' then left(p, 10)::date end; exception when others then return null; end $$;
 create or replace function public.lg_is_contract(d jsonb) returns boolean language sql immutable as $$
   select public.lg_norm(d ->> 'status') in ('contract', 'under-contract', 'bound') and coalesce(d ->> 'removed', '') not in ('true', '1') $$;
+
+-- Gone for good or back to an offer. A closed deal was bought, so it never counts, even when it's tidied off the list.
+create or replace function public.lg_is_dropped(d jsonb) returns boolean language sql immutable as $$
+  select d is null or (public.lg_norm(d ->> 'status') not in ('closed', 'bought')
+    and (coalesce(d ->> 'removed', '') in ('true', '1') or public.lg_norm(d ->> 'status') in
+      ('offer', 'counter', 'dropped', 'dead', 'lost', 'terminated', 'cancelled', 'canceled', 'withdrawn', 'expired', 'fell-through', 'removed'))) $$;
+-- Removed from the Lot Pipeline = off the Job Tracker's Pipeline. Only a home that hasn't started; it's archived, so nothing on it is lost.
+create or replace function public.lg_drop_job(p_key text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_job text;
+begin
+  select x.job_id into v_job from public.lg_deal_jobs x join public.jobs j on j.id = x.job_id and j.stage in ('lead', 'under_contract') where x.deal_key = p_key;
+  if v_job is null then return; end if;
+  update public.jobs set stage = 'archived' where id = v_job;
+  insert into public.jt_job_details as d (job_id, data)
+  values (v_job, jsonb_build_object('archivedOn', to_char(now() at time zone 'America/Chicago', 'YYYY-MM-DD'), 'archivedBy', 'Lot Pipeline (deal removed)'))
+  on conflict (job_id) do update set data = d.data || excluded.data;
+  delete from public.notifications where job_id = v_job and source = 'New deal';
+  update public.lg_deal_jobs set dropped_at = now() where deal_key = p_key;
+end $$;
+revoke all on function public.lg_drop_job(text) from public, anon, authenticated;
 
 -- The Job Tracker's starting pipeline to-dos (Setup > Pipeline to-dos), the same ones "+ Add to pipeline" gives a home.
 create or replace function public.lg_job_todos(p_job text) returns void
@@ -466,7 +488,15 @@ declare v_job text; v_addr text := coalesce(nullif(trim(d ->> 'address'), ''), n
   m text[]; v_street text; o jsonb; v_home text; v_county text;
 begin
   select job_id into v_job from public.lg_deal_jobs where deal_key = p_key;
-  if found then return v_job; end if;
+  if found then
+    -- the deal is back on: so is the home that was taken off with it (not one a person removed in the Job Tracker)
+    if public.lg_is_contract(d) and exists (select 1 from public.lg_deal_jobs where deal_key = p_key and dropped_at is not null) then
+      update public.jobs set stage = 'under_contract' where id = v_job and stage = 'archived';
+      update public.jt_job_details set data = data - 'archivedOn' - 'archivedBy' where job_id = v_job;
+      update public.lg_deal_jobs set dropped_at = null where deal_key = p_key;
+    end if;
+    return v_job;
+  end if;
   if not public.lg_is_contract(d) or to_regclass('public.jobs') is null then return null; end if;
   m := regexp_match(v_addr, '^\s*(.+?)\s*,\s*([^,]+?)\s*,\s*([A-Za-z]{2})\s*(\d{5})?');
   v_street := coalesce(m[1], v_addr);
@@ -512,8 +542,15 @@ create or replace function public.lg_deal_trg() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_job text; was date; is_now date;
 begin
+  if tg_op = 'DELETE' then
+    if old.coll = 'deals' and not public.lg_is_dropped(old.data) and public.lg_norm(old.data ->> 'status') not in ('closed', 'bought') then
+      begin perform public.lg_drop_job(old.id); exception when others then raise warning 'Home for deal % was not taken off: %', old.id, sqlerrm; end;
+    end if;
+    return old;
+  end if;
   if new.coll <> 'deals' then return new; end if;
   begin
+    if public.lg_is_dropped(new.data) then perform public.lg_drop_job(new.id); return new; end if;
     v_job := public.lg_deal_to_job(new.id, new.data);
     -- a new closing date follows along, unless someone changed it in the Job Tracker
     if v_job is not null and tg_op = 'UPDATE' then
@@ -527,7 +564,7 @@ begin
   return new;
 end $$;
 drop trigger if exists lg_deal_to_job on public.lg_docs;
-create trigger lg_deal_to_job after insert or update of data on public.lg_docs for each row execute function public.lg_deal_trg();
+create trigger lg_deal_to_job after insert or update of data or delete on public.lg_docs for each row execute function public.lg_deal_trg();
 
 -- Deals already under contract that never made it across.
 select public.lg_deal_to_job(id, data) from public.lg_docs where coll = 'deals' and public.lg_is_contract(data);

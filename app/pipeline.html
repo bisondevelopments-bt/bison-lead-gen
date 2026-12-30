@@ -1823,7 +1823,7 @@ function openDealPage(key,push=true){
     if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again to mark closed';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Mark as closed'}},4000);return}
     if(await saveDeal(key,{status:'closed',closed_at:localDate()})){toast("Closed. It's off the Deals list.");closeDealPage()}}}
   if($('#dClosed'))$('#dClosed').onclick=async()=>{if(await saveDeal(key,{status:'closed',closed_at:localDate()})){toast("Closed. It's off the Deals list.");closeDealPage()}};
-  $('#dRemove').onclick=async()=>{const b=$('#dRemove');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to remove';return}
+  $('#dRemove').onclick=async()=>{const b=$('#dRemove');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=(DSTATE[key]||{}).status==='contract'?'Tap again to remove (also comes off the Job Tracker)':'Tap again to remove';return}
     if(await saveDeal(key,{removed:true})){toast('Removed from the Deals list');closeDealPage()}};
   const lb=$('#dLot');if(lb)lb.onclick=()=>{closeDealPage();openLot(lot)};
   document.querySelector('main').scrollTo(0,0);window.scrollTo(0,0);
