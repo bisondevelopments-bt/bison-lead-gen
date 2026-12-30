@@ -419,6 +419,7 @@ td.need{white-space:nowrap;width:1%}
 #sfmap{position:absolute;inset:0;background:var(--panel)}
 @media(max-width:860px){.sfwrap{grid-template-columns:minmax(0,1fr)}.sfmain{order:-1}}
 .sfalign[hidden]{display:none}
+.lgupd{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:3000;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:14px}
 .mapwrap.sffull{position:fixed!important;inset:0;z-index:2000;height:auto!important;border-radius:0;margin:0}.sfnoscroll{overflow:hidden}.sfedbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100% - 20px)}.sfedt{font-size:15px}.sfedlock{border:1px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:14px;border-radius:8px;padding:6px 10px;cursor:pointer}.sfedlock.on{background:#7B3FA0;color:#fff;border-color:#7B3FA0}.sfedend{display:flex;gap:6px}.mapwrap.sflocked .leaflet-container{cursor:move!important;touch-action:none}
 
 .sfalt{display:grid;gap:2px}.sfalc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.sfnud{display:inline-flex;gap:3px}.sfnud button{width:32px;height:32px;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:6px;cursor:pointer;font-size:15px}.sfnud button:hover{border-color:var(--ink)}.sfaligning,.sfaligning .leaflet-interactive{cursor:crosshair!important}.sfpin span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:700;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.4)}.sfpin.from span{background:#7B3FA0}.sfpin.to span{background:#E53935}
@@ -2016,6 +2017,12 @@ $('#body').addEventListener('click',e=>{if(product!=='dev'||e.target.closest('a'
   DEV.acres=x.l.ac||0;DEV.price=x.l.p||0;save('lp-dev',DEV);renderDev();window.scrollTo({top:0,behavior:'smooth'});toast('Loaded '+String(x.l.a).split(',')[0]+' into the quick check')});
 $('#rbAssume').addEventListener('change',e=>{const k=e.target.dataset.rk,t=e.target.dataset.rt;if(!k||!t)return;const v=+e.target.value;if(!isNaN(v))RB[t][k]=v;save('lp-rent3',RB);applyRB();renderRBInputs();renderNav();renderBody();if(sel)openLot(sel)});
 $('#sbInputs').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const v=+e.target.value;if(!isNaN(v))SB[k]=v;save('lp-sb2',SB);renderSBInputs();renderRBInputs();renderTop();renderNav();renderBody()});
+// New version check: a page left open for days keeps running old code, so offer a one-click reload when a newer build is live.
+(()=>{if(!window.LG_BUILD)return;let shown=false;
+  const check=async()=>{if(shown||document.hidden)return;try{const v=(await (await fetch('version.txt?t='+Date.now(),{cache:'no-store'})).text()).trim();
+    if(v&&v!==window.LG_BUILD){shown=true;const d=document.createElement('div');d.className='lgupd';d.innerHTML='A newer version of the Lot Pipeline is ready. <button type="button" class="btn primary">Reload</button>';
+      d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}};
+  setInterval(check,10*60*1000);document.addEventListener('visibilitychange',check);setTimeout(check,30000)})();
 // Make an offer: bound at the document so it works wherever the lot panel opens; any error shows on screen instead of failing silently.
 document.addEventListener('click',e=>{const b=e.target.closest('#offerBtn');if(!b)return;e.preventDefault();
   if(!sel){toast("Open the lot again, then click Make an offer.");return}

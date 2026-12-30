@@ -49,6 +49,10 @@ def page(src, out):
     html = html.replace("https://claude.ai/artifact/Jq1oQk5tejbRUp5WAYiNbo", "./")
     open(os.path.join(SITE, out), "w", encoding="utf-8").write(html.replace("</head>", HEAD + "</head>", 1))
 
+# Build stamp: the open page checks version.txt now and then and offers a reload when a newer build is live.
+BUILD = hashlib.sha256(b"".join(open(os.path.join(ROOT, f), "rb").read() for f in ("app/pipeline.html", "lg-adapter.js"))).hexdigest()[:12]
+HEAD += f"""<script>window.LG_BUILD="{BUILD}";</script>
+"""
 page("pipeline.html", "index.html")
 page("import.html", "import.html")
 page("parcels.html", "parcels.html")
@@ -57,6 +61,7 @@ for f in ("lg-adapter.js", "sw.js"):
 
 cfg = {"url": url, "anon": anon, "email": email,
        "sheet": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit" if sheet_id else ""}
+open(os.path.join(SITE, "version.txt"), "w").write(BUILD)
 open(os.path.join(SITE, "config.js"), "w").write("window.LG_CONFIG=" + json.dumps(cfg) + ";\n")
 shutil.copytree(os.path.join(ROOT, "static"), SITE, dirs_exist_ok=True)
 json.dump({
