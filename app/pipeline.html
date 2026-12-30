@@ -903,7 +903,7 @@ async function sfInit(){
   let Lf;try{Lf=await loadLeaflet()}catch(e){$('#sfcount').textContent='The map couldn\'t load. Check your connection and try again.';return}
   try{await Promise.all(Object.entries(SFTRACED).filter(([n])=>!SF.data[n]).map(([n,f])=>fetch('data/sewer/'+f+'.json').then(r=>r.json()).then(d=>{SF.data[n]=d;SF.place[n]=SF.place[n]||d.place})))}catch(e){}
   if(DB&&!SF.sub){SF.sub=1;
-    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn){SF.place[tn]=d.data().place;SF.ovr=SF.ovr||{};if(Array.isArray(d.data().lines))SF.ovr[tn]=d.data().lines.map(l=>(l||[]).map(p=>Array.isArray(p)?p:[p.x,p.y]));else delete SF.ovr[tn]}}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
+    DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn){SF.place[tn]=d.data().place;SF.ovr=SF.ovr||{};if(Array.isArray(d.data().lines)&&(d.data().trace||1)===((SF.data[tn]&&SF.data[tn].trace)||1))SF.ovr[tn]=d.data().lines.map(l=>(l||[]).map(p=>Array.isArray(p)?p:[p.x,p.y]));else delete SF.ovr[tn]}}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
     DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
   if(!$('#sfmap')||!SFMODE)return;
   if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
@@ -1073,20 +1073,57 @@ function sfNudge(pl,kind,amt){const c=SF.map.getCenter(),cw=sfW(pl,[c.lat,c.lng]
 // Edit lines: full-screen aerial map. Lock the map, then drag anywhere to slide the lines; turn and size with the buttons. Done saves for everyone.
 // Snap to streets: pull every point of the town's sewer lines onto the nearest street (OpenStreetMap) within the distance.
 // Lines are filled in every ~15 m first so they follow the street's curves. Saved as the town's own corrected lines.
-async function sfSnapStreets(t,ft){const pl=SF.place[t],L=sfLines(t);if(!L.length)throw new Error('no lines');
-  const before={pl:{...pl},ovr:SF.ovr[t]||null};let s=90,w=180,n=-90,e=-180;L.flat().forEach(([la,ln])=>{s=Math.min(s,la);n=Math.max(n,la);w=Math.min(w,ln);e=Math.max(e,ln)});
-  const pad=.006,q=`[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)(_link)?$"](${s-pad},${w-pad},${n+pad},${e+pad});out geom;`;
+// Street names: "S Main St" and "South Main Street" are the same street.
+const SFAB={st:'street',rd:'road',ln:'lane',dr:'drive',ave:'avenue',av:'avenue',hwy:'highway',cir:'circle',ct:'court',pkwy:'parkway',blvd:'boulevard',pl:'place',pk:'pike',s:'south',n:'north',e:'east',w:'west'};
+const sfNm=v=>String(v||'').toLowerCase().replace(/['’.]/g,'').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).map(w=>SFAB[w]||w).join(' ');
+const sfNmEq=(a,b)=>{a=sfNm(a);b=sfNm(b);if(!a||!b)return false;if(a===b)return true;const k=x=>x.replace(/^(north|south|east|west) /,'');return k(a)===k(b)};
+// Streets (OpenStreetMap) in a box, in local meters. Fetched from this browser.
+async function sfGetStreets(s,w,n,e){const q=`[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road)(_link)?$"](${s},${w},${n},${e});out geom;`;
   const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});if(!r.ok)throw new Error('the street service answered '+r.status);
-  const ways=(await r.json()).elements.filter(x=>x.geometry&&x.geometry.length>1);if(!ways.length)throw new Error('no streets found here');
+  const els=(await r.json()).elements.filter(x=>x.geometry&&x.geometry.length>1);if(!els.length)throw new Error('no streets found here');
   const lat0=(s+n)/2,kx=mLng(lat0),ky=M_LAT,P=([la,ln])=>[ln*kx,la*ky],U=([x,y])=>[y/ky,x/kx];
-  const segs=[];ways.forEach(wy=>{const g=wy.geometry.map(p=>P([p.lat,p.lon]));for(let i=0;i<g.length-1;i++)segs.push([g[i],g[i+1]])});
-  const tol=ft/3.28084;let moved=0,total=0;
-  const near=pt=>{let best=null,bd=tol;for(const [a,b] of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let u=L2?((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/L2:0;u=u<0?0:u>1?1:u;const q=[a[0]+u*dx,a[1]+u*dy],d=Math.hypot(q[0]-pt[0],q[1]-pt[1]);if(d<bd){bd=d;best=q}}return best};
-  const out=L.map(line=>{const pts=line.map(P),dense=[];for(let i=0;i<pts.length;i++){dense.push(pts[i]);if(i<pts.length-1){const a=pts[i],b=pts[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.floor(d/15);for(let j=1;j<k;j++)dense.push([a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k])}}
-    const sn=dense.map(p=>{total++;const q=near(p);if(q){moved++;return q}return p});
+  return {P,U,ways:els.map(x=>({name:(x.tags||{}).name||'',ref:(x.tags||{}).ref||'',g:x.geometry.map(p=>P([p.lat,p.lon]))}))}}
+const sfBox=L=>{let s=90,w=180,n=-90,e=-180;L.flat().forEach(([la,ln])=>{s=Math.min(s,la);n=Math.max(n,la);w=Math.min(w,ln);e=Math.max(e,ln)});return [s,w,n,e]};
+const sfNear=(segs,pt,tol)=>{let best=null,bd=tol;for(const [a,b] of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let u=L2?((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/L2:0;u=u<0?0:u>1?1:u;const q=[a[0]+u*dx,a[1]+u*dy],d=Math.hypot(q[0]-pt[0],q[1]-pt[1]);if(d<bd){bd=d;best=q}}return best};
+const sfWaySegs=ways=>{const o=[];ways.forEach(wy=>{for(let i=0;i<wy.g.length-1;i++)o.push([wy.g[i],wy.g[i+1]])});return o};
+// Snap to streets: pull every point of the lines onto a street within the distance. A line with a street name
+// sticks to that street when it's close; otherwise to the nearest street. Lines are filled in every ~15 m first.
+function sfSnapWith(t,ft,S){const pl=SF.place[t],L=sfLines(t),names=SF.data[t].names||[],all=sfWaySegs(S.ways),tol=ft/3.28084;let moved=0,total=0;
+  const out=L.map((line,li)=>{const nm=names[li],own=nm?sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,nm))):[];
+    const pts=line.map(S.P),dense=[];for(let i=0;i<pts.length;i++){dense.push(pts[i]);if(i<pts.length-1){const a=pts[i],b=pts[i+1],d=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.floor(d/15);for(let j=1;j<k;j++)dense.push([a[0]+(b[0]-a[0])*j/k,a[1]+(b[1]-a[1])*j/k])}}
+    const sn=dense.map(p=>{total++;const q=(own.length&&sfNear(own,p,tol*1.5))||sfNear(all,p,tol);if(q){moved++;return q}return p});
     const simp=[sn[0]];for(let i=1;i<sn.length-1;i++){const a=simp[simp.length-1],b=sn[i],c=sn[i+1],cr=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/(Math.hypot(c[0]-a[0],c[1]-a[1])||1);if(cr>1.5)simp.push(b)}simp.push(sn[sn.length-1]);
-    return simp.map(p=>sfToPx(pl,U(p)).map(v=>Math.round(v*10)/10))});
-  SF.ovr[t]=out;sfLinesDraw();return {before,moved,total,streets:ways.length}}
+    return simp.map(p=>sfToPx(pl,S.U(p)).map(v=>Math.round(v*10)/10))});
+  SF.ovr[t]=out;sfLinesDraw();return {moved,total,streets:S.ways.length}}
+async function sfSnapStreets(t,ft){const L=sfLines(t);if(!L.length)throw new Error('no lines');const before={pl:{...SF.place[t]},ovr:SF.ovr[t]||null};
+  const [s,w,n,e]=sfBox(L),pad=.006,S=await sfGetStreets(s-pad,w-pad,n+pad,e+pad);return {before,...sfSnapWith(t,ft,S)}}
+// Line up by street corners: the town's map lists corners where two named streets cross. Find each corner on the real
+// streets, fit the map to them (move, turn, size), then bend it so every corner lands on its spot (thin-plate spline),
+// then snap each line to its own street.
+function sfTps(src,dsp,lam){const n=src.length,K=(a,b)=>{const r2=(a[0]-b[0])**2+(a[1]-b[1])**2;return r2?r2*Math.log(r2)/2:0};
+  const N=n+3,A=Array.from({length:N},()=>new Array(N).fill(0));
+  for(let i=0;i<n;i++){for(let j=0;j<n;j++)A[i][j]=K(src[i],src[j])+(i===j?lam:0);A[i][n]=A[n][i]=1;A[i][n+1]=A[n+1][i]=src[i][0];A[i][n+2]=A[n+2][i]=src[i][1]}
+  const solve=bv=>{const M=A.map((r,i)=>[...r,bv[i]]);for(let c=0;c<N;c++){let p=c;for(let r=c+1;r<N;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];const d=M[c][c]||1e-12;for(let r=0;r<N;r++)if(r!==c){const f=M[r][c]/d;if(f)for(let k=c;k<=N;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[N]/(r[i]||1e-12))};
+  const wx=solve([...dsp.map(d=>d[0]),0,0,0]),wy=solve([...dsp.map(d=>d[1]),0,0,0]);
+  return (x,y)=>{let u=wx[n]+wx[n+1]*x+wx[n+2]*y,v=wy[n]+wy[n+1]*x+wy[n+2]*y;for(let i=0;i<n;i++){const k=K([x,y],src[i]);u+=wx[i]*k;v+=wy[i]*k}return [u,v]}}
+function sfCorner(S,a,b,near,maxd){const A=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,a))),B=sfWaySegs(S.ways.filter(w=>sfNmEq(w.name,b)));if(!A.length||!B.length)return null;
+  let best=null,bd=maxd;const take=q=>{const d=Math.hypot(q[0]-near[0],q[1]-near[1]);if(d<bd){bd=d;best=q}};
+  for(const [p,p2] of A)for(const [q,q2] of B){const r=[p2[0]-p[0],p2[1]-p[1]],s2=[q2[0]-q[0],q2[1]-q[1]],den=r[0]*s2[1]-r[1]*s2[0];
+    if(Math.abs(den)>1e-9){const t=((q[0]-p[0])*s2[1]-(q[1]-p[1])*s2[0])/den,u=((q[0]-p[0])*r[1]-(q[1]-p[1])*r[0])/den;if(t>=-.02&&t<=1.02&&u>=-.02&&u<=1.02)take([p[0]+t*r[0],p[1]+t*r[1]])}
+    for(const x of [p,p2])for(const y of [q,q2])if(Math.hypot(x[0]-y[0],x[1]-y[1])<10)take([(x[0]+y[0])/2,(x[1]+y[1])/2])}
+  return best}
+async function sfLineUp(t,ft){const d=SF.data[t],an=d.anchors||[];if(an.length<3)throw new Error('this town has no street corners listed');
+  const before={pl:{...SF.place[t]},ovr:SF.ovr[t]||null};delete SF.ovr[t];
+  const L=sfLines(t),[s,w,n,e]=sfBox(L),pad=.02,S=await sfGetStreets(s-pad,w-pad,n+pad,e+pad);let pl=SF.place[t];
+  let pins=an.map(c=>{const ll=sfToLL(pl,c.px[0],c.px[1]),q=sfCorner(S,c.a,c.b,S.P(ll),2500);return q?{p:c.px,t:S.U(q),c}:null}).filter(Boolean);
+  if(pins.length<3){SF.ovr[t]=before.ovr;throw new Error(`only found ${pins.length} of the ${an.length} street corners nearby. Drag the lines closer first`)}
+  const fit=ps=>sfFit(pl,ps),res=(p2,ps)=>ps.map(q=>{const ll=sfToLL(p2,q.p[0],q.p[1]);return Math.hypot((ll[0]-q.t[0])*M_LAT,(ll[1]-q.t[1])*mLng(ll[0]))});
+  let p2=fit(pins);for(let k=0;k<2&&pins.length>3;k++){const r=res(p2,pins),md=[...r].sort((a,b)=>a-b)[r.length>>1],lim=Math.max(120,3*md),keep=pins.filter((q,i)=>r[i]<=lim);if(keep.length===pins.length||keep.length<3)break;pins=keep;p2=fit(pins)}
+  SF.place[t]=pl=p2;
+  const src=pins.map(q=>q.p),dsp=pins.map(q=>{const g=sfToPx(pl,q.t);return [g[0]-q.p[0],g[1]-q.p[1]]}),warp=pins.length>=3?sfTps(src,dsp,50):()=>[0,0];
+  SF.ovr[t]=(d.lines||[]).map(l=>l.map(([x,y])=>{const v=warp(x,y);return [Math.round((x+v[0])*10)/10,Math.round((y+v[1])*10)/10]}));
+  const sn=sfSnapWith(t,ft,S);
+  return {before,found:pins.length,of:an.length,missing:an.filter(c=>!pins.some(q=>q.c===c)).map(c=>c.a+' & '+c.b),...sn}}
 function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const c=SF.map.getCenter();let t=null,bd=1e9;for(const n in SF.data){const pl=SF.place[n];if(!pl)continue;const dd=Math.hypot(pl.lat-c.lat,(pl.lng-c.lng)*.8);if(dd<bd){bd=dd;t=n}}
   if(!t)return;const m=SF.map,box=m.getContainer().closest('.mapwrap'),start={...SF.place[t]},hist=[];SF.ovr=SF.ovr||{};const startOvr=SF.ovr[t]||null;const snap0=()=>({pl:{...SF.place[t]},ovr:SF.ovr[t]||null});
@@ -1100,7 +1137,7 @@ function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
   const paint=()=>{bar.innerHTML=`<b class="sfedt">${esc(t)}</b>
     <button type="button" class="sfedlock${A.locked?' on':''}" id="sfLock">${A.locked?'🔒 Map locked: drag to move the lines':'🔓 Map unlocked: drag to look around'}</button>
     <span class="sfnud" role="group" aria-label="Turn and size"><button type="button" data-hold="turn,-0.5" title="Turn left">⟲</button><button type="button" data-hold="turn,0.5" title="Turn right">⟳</button><button type="button" data-hold="size,0.99" title="Smaller">−</button><button type="button" data-hold="size,1.01" title="Bigger">＋</button></span>
-    <button type="button" class="btn" id="sfSnap" title="Pull each line onto the nearest street">🧲 Snap to streets</button><select id="sfSnapFt" aria-label="How far to look for a street">${[100,200,400].map(f=>`<option value="${f}"${(A.snapFt||200)===f?' selected':''}>within ${f} ft</option>`).join('')}</select>
+    ${(SF.data[t].anchors||[]).length>=3?'<button type="button" class="btn" id="sfLineUp" title="Find the street corners on the real map, fit the lines to them, then snap">📍 Line up by street corners</button>':''}<button type="button" class="btn" id="sfSnap" title="Pull each line onto the nearest street">🧲 Snap to streets</button><select id="sfSnapFt" aria-label="How far to look for a street">${[100,200,400].map(f=>`<option value="${f}"${(A.snapFt||200)===f?' selected':''}>within ${f} ft</option>`).join('')}</select>
     <button type="button" class="lnk" id="sfUndo"${hist.length?'':' disabled'}>Undo</button>${SF.data[t].lines&&SF.data[t].lines.length?'<button type="button" class="lnk" id="sfOrig">Original tracing</button>':''}<span class="sfsnapmsg" id="sfSnapMsg">${esc(A.msg||'')}</span>
     <span class="sfedend"><button type="button" class="btn" id="sfAlCancel">Cancel</button><button type="button" class="btn primary" id="sfAlSave">Done</button></span>`;
     bar.querySelector('#sfLock').onclick=()=>lock(!A.locked);
@@ -1111,13 +1148,18 @@ function sfAlignStart(){if(!SF.map||SF.align)return;SF.map.closePopup();
       try{const r=await sfSnapStreets(t,A.snapFt||200);hist.push(r.before);A.msg=`Snapped ${r.moved} of ${r.total} points to ${r.streets} streets. Lines with no street nearby stayed put.`}
       catch(e){A.msg="Couldn't get the streets: "+(e.message||e)+'. Try again in a minute.'}
       b.disabled=false;paint()};
+    const lu=bar.querySelector('#sfLineUp');if(lu)lu.onclick=async()=>{lu.disabled=true;A.msg='Finding the street corners…';bar.querySelector('#sfSnapMsg').textContent=A.msg;
+      try{const r=await sfLineUp(t,A.snapFt||200);hist.push(r.before);A.msg=`Lined up on ${r.found} of ${r.of} street corners${r.missing.length?' (not found: '+r.missing.join(', ')+')':''}, then snapped ${r.moved} of ${r.total} points. Check it, then Done.`;
+        const Lx=sfLines(t);if(Lx.length)SF.map.fitBounds(window.L.latLngBounds(Lx.flat()).pad(.05))}
+      catch(e){A.msg="Couldn't line it up: "+(e.message||e)+'.'}
+      lu.disabled=false;paint()};
     bar.querySelectorAll('[data-hold]').forEach(b=>{let tm=0;const [k,v]=b.dataset.hold.split(',');
       const go=()=>place(sfNudge(SF.place[t],k,+v));
       b.onpointerdown=e=>{e.preventDefault();hist.push({...SF.place[t]});go();clearInterval(tm);tm=setInterval(go,110)};
       b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(tm){clearInterval(tm);tm=0;paint()}}});
     bar.querySelector('#sfAlCancel').onclick=()=>{SF.place[t]=start;if(startOvr)SF.ovr[t]=startOvr;else delete SF.ovr[t];end()};
     bar.querySelector('#sfAlSave').onclick=async()=>{const pl=SF.place[t],ov=SF.ovr[t]||null,changed=JSON.stringify(pl)!==JSON.stringify(start)||JSON.stringify(ov)!==JSON.stringify(startOvr);end();if(!changed)return;if(!DB){toast("This can't be saved in this view.");return}
-      try{await DB.doc('sewer/'+SFTRACED[t]).set({place:pl,lines:ov?ov.map(l=>l.map(p=>({x:Math.round(p[0]*10)/10,y:Math.round(p[1]*10)/10}))):null,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
+      try{await DB.doc('sewer/'+SFTRACED[t]).set({trace:SF.data[t].trace||1,place:pl,lines:ov?ov.map(l=>l.map(p=>({x:Math.round(p[0]*10)/10,y:Math.round(p[1]*10)/10}))):null,by:(window.LG_HUB&&LG_HUB.me&&LG_HUB.me.name)||'',at:new Date().toISOString()});toast('Saved. Everyone sees the lines here now.')}catch(e){toast("That didn't save. Try again.")}}};
   // drag anywhere on the locked map to slide the lines
   const el=m.getContainer();let drag=null;
   const down=e=>{if(!A.locked||e.button>0||e.target.closest('.leaflet-control'))return;e.preventDefault();el.setPointerCapture(e.pointerId);
