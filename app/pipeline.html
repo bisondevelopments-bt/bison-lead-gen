@@ -904,9 +904,9 @@ async function sfInit(){
   try{await Promise.all(Object.entries(SFTRACED).filter(([n])=>!SF.data[n]).map(([n,f])=>fetch('data/sewer/'+f+'.json').then(r=>r.json()).then(d=>{SF.data[n]=d;SF.place[n]=SF.place[n]||d.place})))}catch(e){}
   if(DB&&!SF.sub){SF.sub=1;
     DB.collection('sewer').onSnapshot(sn=>{sn.docs.forEach(d=>{if(d.exists&&d.id==='towns'){SFHIDE=d.data().hide||{};sfTownsDraw();return}if(d.exists&&d.data().place&&!SF.align){const tn=SFSLUG[d.id];if(tn){SF.place[tn]=d.data().place;SF.ovr=SF.ovr||{};if(Array.isArray(d.data().lines)&&(d.data().trace||1)===((SF.data[tn]&&SF.data[tn].trace)||1))SF.ovr[tn]=d.data().lines.map(l=>(l||[]).map(p=>Array.isArray(p)?p:[p.x,p.y]));else delete SF.ovr[tn]}}});if(SF.map){sfLinesDraw();sfScore();sfDraw()}},()=>{});
-    DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel)sfSelect(SF.sel)},()=>{})}
+    DB.collection('prospects').onSnapshot(sn=>{SF.pros={};sn.docs.forEach(d=>{if(d.exists)SF.pros[d.id]=d.data()});sfProsList();if(SF.sel&&SF.map&&SF.map._popup&&SF.map.hasLayer(SF.map._popup))sfSelect(SF.sel,true)},()=>{})}
   if(!$('#sfmap')||!SFMODE)return;
-  if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true}).setView([36.0772,-86.0333],15);
+  if(!SF.map){SF.map=Lf.map('sfmap',{zoomSnap:.5,attributionControl:true,preferCanvas:true,inertia:false,worldCopyJump:false}).setView([36.0772,-86.0333],15);
     SF.bases={street:Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}),
       aerial:Lf.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:16,attribution:'Aerial: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS The National Map</a>'})};
     SF.bases[SFCFG.base==='aerial'?'aerial':'street'].addTo(SF.map);
@@ -914,7 +914,7 @@ async function sfInit(){
     SF.zone=Lf.layerGroup().addTo(SF.map);SF.pl=Lf.layerGroup().addTo(SF.map);SF.lines=Lf.layerGroup().addTo(SF.map);
     SF.map.on('zoomend',sfZone);SF.map.on('moveend',sfLoadParcels);
     const L=sfLines('Alexandria');if(L.length&&!SF.focus)SF.map.fitBounds(Lf.latLngBounds(L.flat()).pad(.1))}
-  if(SF.focus&&SF.focus.ll[0]){SF.map.setView(SF.focus.ll,17)}
+  if(SF.focus&&SF.focus.ll&&SF.focus.ll[0]){SF.map.setView(SF.focus.ll,17);SF.focus.ll=null}
   $('#sfsrc').textContent=`Traced sewer: ${Object.keys(SF.data).join(', ')||'none yet'}, from each town's sewer map (approximate; purple = sewer lines, dashed red = force mains, dashed outline = sewer area). Map: OpenStreetMap; aerial photos: USGS (public domain).`;
   sfLinesDraw();setTimeout(()=>SF.map&&SF.map.invalidateSize(),0);
   if(window.LG_HUB&&!SF.counts){try{SF.counts=await LG_HUB.parcelCounts()}catch(e){SF.counts=[];SF.err=e.message}}
@@ -986,9 +986,9 @@ function sfDraw(){if(!SF.map||!SF.pl)return;const Lf=window.L;SF.pl.clearLayers(
 function sfList(){const el=$('#sfList');if(!el)return;const M=sfMatches().slice(0,200);
   el.innerHTML=M.length?`<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Owner</th><th>Property</th><th class="num">Acres</th><th class="num">Sewer</th><th>Mailing address</th><th></th></tr></thead><tbody>${M.map(x=>{const i=parcelInfo(x),pk=SF.pros[prosKey(x)];
     return `<tr data-sfrow="${esc(x.k)}" tabindex="0" style="cursor:pointer"${SF.sel===x?' class="on"':''}><td><b>${esc(i.owner||'—')}</b></td><td>${esc(i.site||i.pid)}</td><td class="num">${x.acres?(+x.acres).toFixed(1):'—'}</td><td class="num">${sfFtText(sfFt(x))}</td><td>${esc(i.mail||'—')}</td><td>${pk?'<span class="pill pass">Prospect</span>':''}</td></tr>`}).join('')}</tbody></table></div>`:''}
-function sfSelect(x){SF.sel=x;sfDraw();const i=parcelInfo(x),c=sfCenter(x),k=prosKey(x),pk=SF.pros[k];
+function sfSelect(x,noPan){SF.sel=x;sfDraw();const i=parcelInfo(x),c=sfCenter(x),k=prosKey(x),pk=SF.pros[k];
   const rows=Object.entries(x.props||{}).filter(([k,v])=>v!==''&&v!=null).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
-  window.L.popup({maxWidth:340,minWidth:260,autoPanPadding:[20,20]}).setLatLng(c).setContent(`<div class="sfpop">
+  window.L.popup({maxWidth:340,minWidth:260,autoPanPadding:[20,20],autoPan:!noPan}).setLatLng(c).setContent(`<div class="sfpop">
     <b style="font-size:15px">${esc(i.owner||'Owner not in the file')}</b>${x.skip?`<div class="dim"><b>${sfLeftOut(x)?'Left out of matches':'Owner type'}:</b> ${esc(x.skip)}</div>`:''}
     <div>${esc(i.site||'No street address in the tax file')}</div>
     <div class="dim">Parcel ${esc(i.pid)} · ${x.acres?(+x.acres).toFixed(2)+' ac':'acres unknown'} · ${sfWhere(x)}${i.val?' · appraised '+money(+String(i.val).replace(/[^0-9.]/g,'')):''}</div>
